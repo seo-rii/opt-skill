@@ -1,173 +1,173 @@
-# 큰 문제의 모형을 다시 설계하는 예제
+# Modeling Recipes for Large Problems
 
-## 목차
+## Contents
 
-1. 시간 격자를 줄여 작업 배치하기
-2. 같은 물건 백만 개를 종류별로 묶기
-3. 경로의 상태를 늘린 뒤 안전하게 줄이기
-4. 연결 제약을 필요할 때 추가하기
-5. 절단 패턴을 나중에 만들어 넣기
-6. 시설 선택과 고객 배정을 나누기
-7. 큰 게임을 작은 게임으로 바꿀 때
+1. Schedule jobs with a smaller time grid
+2. Group a million identical items by type
+3. Expand a route state, then reduce it safely
+4. Add connectivity constraints as needed
+5. Generate cutting patterns as needed
+6. Separate facility selection from customer assignment
+7. Reduce a large game to a smaller game
 
-문제가 커서 막히면 [큰 문제 설계](large-problems.md)의 순서대로 두세 가지 표현을 적어라. 아래 예제의 핵심은 변수 수를 줄이는 이유와 증명이 유지되는 조건을 함께 찾는 것이다. 작은 예제의 숫자는 이 문서의 수식으로 다시 계산할 수 있다. 같은 방법을 새 문제에 적용할 때 가정을 다시 확인하라.
+If the problem is too large, write down two or three possible representations in the order outlined in [Modeling Large Problems](large-problems.md). In these examples, look for both the reason the variable count falls and the conditions under which the proof still holds. You can recompute the small examples from the equations below. Check the assumptions again before applying the same approach to a new problem.
 
-## 1. 시간 격자를 줄여 작업 배치하기
+## 1. Schedule Jobs with a Smaller Time Grid
 
-### 처음 모형이 커지는 이유
+### Why the Initial Model Grows
 
-작업 j가 정수 시각 t에 시작하면 xⱼₜ=1로 두면 n개 작업과 시간폭 T에 대해 nT개의 변수를 만들 수 있다. 1,000개 작업을 하루의 밀리초마다 배치하면 후보 칸만 86,400,000,000개다. 작업이 실제로 시작하고 끝나는 순간은 훨씬 적다.
+Let xⱼₜ=1 when job j starts at integer time t. With n jobs and a time horizon T, this can create nT variables. Scheduling 1,000 jobs over a day at millisecond resolution yields 86,400,000,000 candidate slots alone. Far fewer time points mark an actual start or finish.
 
-### 다른 표현을 골라라
+### Choose a Different Representation
 
-| 표현 | 주요 변수 | 적합한 상황 |
+| Representation | Main variables | When it fits |
 |---|---|---|
-| 시간별 시작 여부 | xⱼₜ | 시간폭이 짧고 시각별 비용이나 자원 제약이 핵심이다 |
-| 시작·종료 구간 | sⱼ, eⱼ=sⱼ+pⱼ | 긴 시간축에서 작업이 겹치지 않는지가 핵심이다 |
-| 작업 사이 순서 | i가 j보다 앞이면 zᵢⱼ=1 | 순서별 준비 비용이나 선후관계가 핵심이다 |
-| 기계별 작업 순열 | 각 기계의 다음 작업 | 완성된 순서를 조금 바꾸며 점수를 개선한다 |
+| Start indicator for each time point | xⱼₜ | The horizon is short, and time-dependent costs or resource constraints matter |
+| Start and end intervals | sⱼ, eⱼ=sⱼ+pⱼ | Avoiding overlap is the main issue on a long timeline |
+| Relative job order | zᵢⱼ=1 if i precedes j | Sequence-dependent setup costs or precedence constraints matter |
+| Job permutation on each machine | The next job on each machine | You improve the objective by modifying a complete sequence |
 
-1. 작업 길이 pⱼ, 시작 가능 시각 rⱼ, 반드시 끝낼 시각 dⱼ를 정하라.
-2. 구간 표현이면 sⱼ≥rⱼ, eⱼ=sⱼ+pⱼ, eⱼ≤dⱼ를 넣어라.
-3. 기계 한 대에 배정된 구간끼리 겹치지 않게 하라. CP-SAT의 NoOverlap 같은 전역 제약을 검토하라.
-4. 여러 기계 중 하나를 고르면 기계마다 선택 가능한 구간을 두고 정확히 하나만 존재하게 하라.
-5. 여러 작업이 동시에 쓰는 용량 자원이면 Cumulative 같은 제약을 검토하라.
-6. 준비 시간, 청소 시간, 이동 시간이 직전 작업에 따라 다르면 순서와 준비 시간 제약을 추가하라. NoOverlap만으로 처리됐다고 가정하지 마라.
+1. Define the processing time pⱼ, release time rⱼ, and deadline dⱼ.
+2. For an interval model, add sⱼ≥rⱼ, eⱼ=sⱼ+pⱼ, and eⱼ≤dⱼ.
+3. Prevent overlap between intervals assigned to the same machine. Consider a global constraint such as CP-SAT's NoOverlap.
+4. If a job can run on one of several machines, create an optional interval per machine and require exactly one to be present.
+5. For a capacity resource that several jobs can use simultaneously, consider a constraint such as Cumulative.
+6. If setup, cleaning, or travel time depends on the preceding job, model the order and setup time explicitly. NoOverlap alone handles overlap.
 
-작업이 2,000개면 모든 작업쌍 순서도 약 200만 쌍이다. 같은 기계에 갈 수 없는 작업쌍, 이미 순서가 정해진 쌍을 먼저 제외하라. 시작·종료가 유동적인 경우 입력에 적힌 사건 시각만 좌표 압축하면 합법적인 중간 시작을 잃을 수 있다.
+With 2,000 jobs, there are already roughly two million pairs whose order you could model. First exclude pairs that cannot share a machine and pairs whose order is fixed. If start and end times are flexible, compressing coordinates using only event times given in the input can discard legal start times between those events.
 
-**작은 확인**으로 길이 3과 2인 두 작업을 시각 0 이후 기계 한 대에서 수행하라. 길이 합 5가 완료 시각의 하한이고, 첫 작업을 [0,3), 둘째를 [3,5)에 배치하면 5를 달성한다. 릴리스 시각이나 준비 시간이 들어오면 이 배치의 합법성을 다시 확인하라.
+**A small check.** Run two jobs of lengths 3 and 2 on one machine from time 0 onward. Their total length gives a lower bound of 5 on the completion time. Schedule the jobs in [0,3) and [3,5) to attain that bound. If release times or setup times are present, recheck the feasibility of this schedule.
 
-공식 모델 예시는 [OR-Tools 작업 스케줄링](https://developers.google.com/optimization/scheduling/job_shop)을 확인하라.
+See the official model in the [OR-Tools job shop scheduling example](https://developers.google.com/optimization/scheduling/job_shop).
 
-## 2. 같은 물건 백만 개를 종류별로 묶기
+## 2. Group a Million Identical Items by Type
 
-### 개별 라벨이 답에 영향을 주는지 물어라
+### Ask Whether Item Labels Affect the Answer
 
-종류 t의 모든 물건이 비용, 자원 사용량, 가능한 배정 장소, 마감 조건에서 같다면 물건 ID를 지우고 개수만 세어라. 종류가 k개, 장소가 m개면 xₜₘ이라는 km개 정수 변수로 줄일 수 있다.
+If all items of type t share the same cost, resource usage, allowed destinations, and deadline conditions, drop the individual IDs and count the items. With k types and m destinations, this reduces the model to km integer variables xₜₘ.
 
-물건별 할당의 개수를 세면 원래 해에서 x를 만들 수 있다. 반대로 정수 x가 있으면 각 종류의 물건에 라벨을 임의로 붙여 실제 배정을 복원할 수 있다. 비용과 모든 제약이 개수에만 의존하는지 확인하면 양방향 대응이 된다.
+Count the assignments per type and destination to obtain x from an original solution. Given integral x, assign individual items of each type to the destinations in those counts to reconstruct a concrete assignment. To establish the correspondence in both directions, verify that costs and all constraints depend only on the counts.
 
-### 작은 예를 풀어라
+### Solve a Small Example
 
-종류 A는 3개, B는 2개다. 공장 0은 2개, 공장 1은 3개까지 처리한다. 한 개당 비용은 다음과 같다.
+There are three items of type A and two of type B. Factory 0 can handle two items and factory 1 can handle three. Use these unit costs.
 
-| 종류 | 공장 0 | 공장 1 |
+| Type | Factory 0 | Factory 1 |
 |---|---:|---:|
 | A | 1 | 4 |
 | B | 3 | 1 |
 
-제약을 xₐ₀+xₐ₁=3, xᵦ₀+xᵦ₁=2, xₐ₀+xᵦ₀≤2, xₐ₁+xᵦ₁≤3으로 써라. 모든 변수는 음이 아닌 정수다.
+The constraints are xₐ₀+xₐ₁=3, xᵦ₀+xᵦ₁=2, xₐ₀+xᵦ₀≤2, and xₐ₁+xᵦ₁≤3. All variables are nonnegative integers.
 
-- A 두 개를 공장 0, A 한 개와 B 두 개를 공장 1에 두면 비용은 2+4+2=8이다.
-- 각 종류의 최저 비용만 합치면 5가 하한이다. A 세 개 중 적어도 하나가 공장 1로 가며 비용이 최소 3 더 든다. 따라서 하한은 8이다.
-- 두 값이 같으므로 최적이다. 이를 수요에서 공장으로 가는 최소비용 유량으로도 표현할 수 있다.
+- Assign two A items to factory 0, and one A item and two B items to factory 1. The cost is 2+4+2=8.
+- Adding each type's cheapest unit costs over all items gives a lower bound of 5. At least one of the three A items must go to factory 1, which adds at least 3. This raises the lower bound to 8.
+- The two values agree, so the assignment is optimal. You can also model this as a minimum-cost flow from demand nodes to factories.
 
-**묶으면 안 되는 경우**를 먼저 찾아라. A끼리 마감 시각이 다르거나, 특정 고객과 공장의 궁합이 다르거나, ID별로 다시 사용할 수 없는 권리가 있으면 추가 종류로 나누거나 개별 변수를 유지하라. 평균 비용으로 묶은 것은 원래 문제와 다른 모형일 수 있다.
+**Look for reasons to keep items separate.** If A items have different deadlines, particular customer–factory pairs have different compatibility, or individual IDs carry a nonreusable entitlement, split the items into additional types or retain individual variables. Grouping by average cost can change the original problem.
 
-## 3. 경로의 상태를 늘린 뒤 안전하게 줄이기
+## 3. Expand a Route State, Then Reduce It Safely
 
-최단경로에 할인 쿠폰, 배터리, 방문 제한이 붙으면 위치만으로 미래를 결정할 수 없다. 먼저 필요한 정보를 모두 넣고, 그다음 지배되는 상태를 없애라.
+In a shortest-path problem with a discount coupon, battery, or visit limit, location alone is insufficient to determine the future. First include all necessary information in the state, then discard dominated states.
 
-### 싼 도착이 항상 좋은 도착인가
+### Is a Cheaper Arrival Always Better?
 
-s→v의 통행료는 2, v→t는 100이고 한 번만 어느 통행료든 무료로 만들 수 있다.
+The tolls on s→v and v→t are 2 and 100, respectively. A single coupon can waive either toll.
 
-| v에 도착한 상태 | 이미 쓴 비용 | 쿠폰 | 마지막까지의 최저 비용 |
+| State upon arrival at v | Cost so far | Coupon | Lowest total cost to finish |
 |---|---:|---|---:|
-| 첫 간선을 무료로 통과 | 0 | 없음 | 100 |
-| 첫 간선 요금 지불 | 2 | 있음 | 2 |
+| Waive the toll on the first edge | 0 | Spent | 100 |
+| Pay the first toll | 2 | Available | 2 |
 
-위치 v마다 최저 비용 하나만 남기면 정답 2를 버린다. `(위치, 쿠폰 잔여)`를 상태로 두면 두 상태를 보존한다. 늘어난 그래프에 비음수 비용 최단경로를 적용하라.
+Keeping only the cheapest arrival at each vertex discards the solution with cost 2. Use `(location, coupon remaining)` as the state to preserve both arrivals. Apply a nonnegative-weight shortest-path algorithm to the expanded graph.
 
-배터리처럼 값이 크면 정점마다 `(사용 비용, 남은 자원)` 후보들을 보관할 수 있다. 같은 정점에서 비용이 작거나 같고 모든 자원이 많거나 같으며 미래 규칙도 같은 후보가 있으면 지배된 후보를 버려라. 자원이 많아서 추가 벌점을 받거나 규칙이 달라지면 이 논리는 성립하지 않는다.
+For a resource with a large range, such as battery charge, keep several `(cost so far, remaining resources)` labels at each vertex. Discard a label if a label at the same vertex has no greater cost, at least as much of every resource, and the same rules for future choices. This argument fails if having more resources incurs extra penalties or changes the future rules.
 
-남는 후보가 최악에는 매우 많을 수 있다. 자원을 구간으로 반올림하거나 후보 수를 제한하면 근사나 휴리스틱이 된다. 안전한 방향으로 반올림한 모형이 상한인지 하한인지 밝히고 실제 자원으로 후보를 다시 검사하라.
+In the worst case, many labels can survive. Rounding resource values into buckets or limiting the number of labels gives an approximation or a heuristic. If you round in a safe direction, state whether the model yields an upper or lower bound and recheck the candidate against the actual resource values.
 
-## 4. 연결 제약을 필요할 때 추가하기
+## 4. Add Connectivity Constraints as Needed
 
-방문 순서를 구하는 문제에서 모든 부분집합의 제약을 처음부터 만들면 너무 커진다. 먼저 간단한 제약만 두고 반환된 해에서 빠진 조건을 찾아 추가하라.
+A routing model can grow too large if you include constraints for all subsets up front. Start with a few simple constraints and add missing conditions that the returned solution violates.
 
-### 여러 작은 순환을 전체 여행으로 착각하지 마라
+### Check Whether the Selected Edges Form a Single Tour
 
-도시 6개를 {0,1,2}, {3,4,5}로 나눠라. 같은 그룹의 이동 비용은 1, 다른 그룹 사이 비용은 5다. 무방향 간선을 고르고 각 도시의 차수를 2로 만들면 다음 두 해가 생긴다.
+Split six cities into {0,1,2} and {3,4,5}. Travel within a group costs 1, and travel between groups costs 5. Choosing undirected edges under a degree-two constraint at every city admits these two solutions.
 
-- 그룹별 삼각형 두 개는 간선 6개, 비용 6이다. 모든 도시를 한 바퀴에 방문하지 못한다.
-- 0→1→2→3→4→5→0은 비용 14인 합법적인 순회다.
+- Two triangles, one per group, use six edges for a cost of 6. The resulting graph contains two disconnected tours.
+- The tour 0→1→2→3→4→5→0 is feasible and costs 14.
 
-1. 차수 2인 정수 해를 구하라.
-2. 고른 간선의 연결 요소 S를 찾아라. 전체 도시가 아닌 요소가 있으면 바깥으로 나가는 선택 간선 수가 적어도 2라는 제약을 추가하라.
-3. 다시 풀고 연결 요소를 검사하라. 가능한 최적해를 제외하는 제약을 추가하지 마라.
-4. 원래 조건을 모두 만족하는 해를 얻었고 현재 완화 모형의 최적값과 같으면 원래 문제에도 최적이다.
+1. Solve for an integral solution in which every city has degree two.
+2. Find the connected components S in the selected edges. If a component is a proper subset of the cities, add a constraint requiring at least two selected edges to leave it.
+3. Solve again and check the components. Keep every constraint valid for the original optimum.
+4. If a solution meets all original conditions and attains the current relaxation's optimal value, it is also optimal for the original problem.
 
-이 예제에서 모든 순회는 그룹 사이를 최소 두 번 넘어야 한다. 총 6개 간선 중 둘은 5 이상, 나머지는 1 이상이므로 하한이 14다. 실제 순회와 맞아떨어진다.
+Every tour in this example crosses between the groups at least twice. Two of its six edges cost at least 5 and the rest cost at least 1, so 14 is a lower bound. The feasible tour achieves it.
 
-분수 해에서는 단순히 양수 간선의 연결 요소를 보는 것만으로 모든 위반을 찾을 수 없다. 최소 컷으로 경계를 검사하는 분리 절차를 검토하라. 정수 후보에 필요한 제약을 추가하는 방식과 LP 완화 자체를 강화하는 방식을 구별하라.
+For a fractional solution, connected components of the positive-edge support can miss violations. Consider a separation procedure that checks the cut with a minimum-cut computation. Adding constraints as integer candidates require them and strengthening the LP relaxation are distinct operations.
 
-## 5. 절단 패턴을 나중에 만들어 넣기
+## 5. Generate Cutting Patterns as Needed
 
-폭 10인 원재료를 잘라 길이 6, 4, 3을 각각 2개씩 만들고 원재료 개수를 최소화하라. 원재료 하나를 자르는 방법을 패턴 a=(a₆,a₄,a₃)로 두어라. 6a₆+4a₄+3a₃≤10, a는 음이 아닌 정수다.
+Cut stock of width 10 into pieces of lengths 6, 4, and 3. Produce two pieces of each length while minimizing the number of stock pieces. Represent cuts from one stock piece by a pattern a=(a₆,a₄,a₃) with 6a₆+4a₄+3a₃≤10 and all entries nonnegative integers.
 
-모든 패턴을 만들면 종류가 많아질 수 있다. 패턴별로 사용할 개수 xₐ를 변수로 두고 적은 패턴부터 시작하라. 수요마다 Σₐaᵢxₐ≥2를 넣고 Σₐxₐ를 최소화하라.
+Enumerating all patterns can produce a large model. Give each pattern a usage variable xₐ, start with a small set of patterns, impose Σₐaᵢxₐ≥2 for each demand, and minimize Σₐxₐ.
 
-### LP 단계와 정수 단계를 구별하라
+### Distinguish the LP and Integer Stages
 
-1. 처음에는 패턴 변수 x를 연속값으로 풀어라. 수요 조건의 쌍대 가중치 λᵢ를 얻어라.
-2. 원재료 하나에 넣을 수 있는 패턴 중 λ₆a₆+λ₄a₄+λ₃a₃가 최대인 것을 찾아라. 작은 정수배낭 문제다.
-3. 그 최댓값이 1보다 크면 단위 비용보다 큰 쌍대 가치를 가진 패턴이 있다. 그 변수를 추가해 다시 풀어라.
-4. 최댓값이 1 이하임을 **정확한 가격 결정 문제**로 확인하면 모든 패턴의 쌍대 조건을 만족한다. 이때 얻은 경계는 전체 패턴 LP의 경계다.
-5. x를 정수로 만드는 과정은 추가로 필요하다. 반올림한 패턴 수가 수요를 만족하는지 확인하고, 필요하면 분기와 열 생성을 함께 다뤄라.
+1. First allow continuous values for the pattern variables x. Obtain the dual weights λᵢ on the demand constraints.
+2. Find the pattern that fits within one stock piece and maximizes λ₆a₆+λ₄a₄+λ₃a₃. This is a small integer knapsack problem.
+3. If the maximum exceeds 1, a pattern has dual value above its unit cost. Add its variable and solve again.
+4. If **exact pricing** shows that the maximum is at most 1, the dual constraints hold for all patterns. The resulting bound applies to the LP with the full set of patterns.
+5. Requiring integral x is a separate step. Verify that any rounded pattern counts meet demand and combine branching with column generation when needed.
 
-### 이 예제의 최적성을 끝내라
+### Certify Optimality for This Example
 
-λ=(2/3,1/3,1/3)을 쓰면 모든 합법 패턴의 가중치가 1 이하다. 따라서 LP 하한은 2×(2/3+1/3+1/3)=8/3이다.
+For λ=(2/3,1/3,1/3), every legal pattern has weight at most 1, so the LP lower bound is 2×(2/3+1/3+1/3)=8/3.
 
-패턴 (6+4)를 4/3개, (6+3)을 2/3개, (4+3+3)을 2/3개 쓴 LP 해는 수요를 정확히 맞추고 총 8/3개다. 실제 원재료는 정수 개이므로 원래 최적값은 적어도 3이다. 실제로 (6+4), (6+4), (3+3)의 세 개로 가능하므로 정수 최적값은 3이다.
+An LP solution using 4/3 copies of (6+4), 2/3 copies of (6+3), and 2/3 copies of (4+3+3) meets demand exactly and uses 8/3 stock pieces. Stock pieces come in integer quantities, so the original optimum is at least 3. Three patterns, (6+4), (6+4), and (3+3), suffice, so the integer optimum is 3.
 
-후보 패턴 몇 개에서만 정수 최적값을 구했으면 원래 문제의 상한이다. 빠진 패턴을 찾는 문제에서 휴리스틱이 실패했다는 이유로 더 좋은 패턴이 없다고 결론 내리지 마라.
+An integer optimum over a restricted set of patterns is an upper bound for the original problem. Failure to find a missing pattern with a heuristic does not certify that no better pattern exists.
 
-고전적 방법은 [Gilmore–Gomory의 절단 문제 논문](https://doi.org/10.1287/opre.9.6.849)과 [SCIP 열 생성 설명](https://scipbook.readthedocs.io/en/latest/bpp.html)을 참고하라.
+For the classical method, see the [Gilmore–Gomory paper on cutting stock](https://doi.org/10.1287/opre.9.6.849) and the [SCIP guide to column generation](https://scipbook.readthedocs.io/en/latest/bpp.html).
 
-## 6. 시설 선택과 고객 배정을 나누기
+## 6. Separate Facility Selection from Customer Assignment
 
-시설을 여는 0-1 선택과 고객에게 물량을 보내는 연속 선택을 한꺼번에 풀기 어렵다면 Benders 분해를 검토하라. 시설 선택 y를 고정했을 때 남는 배정이 쉬운 LP인지 먼저 확인하라.
+Consider Benders decomposition if it is hard to solve the binary facility-opening decisions and the continuous shipment decisions together. First check whether fixing the facility decisions y leaves an easy assignment LP.
 
-시설 A와 B의 개설 비용은 4와 5다. 각 시설의 용량은 3이고 세 고객의 수요는 각각 1이다.
+Facilities A and B cost 4 and 5 to open, respectively. Each has capacity 3, and each of the three customers has demand 1.
 
-| 시설 | 고객 0 | 고객 1 | 고객 2 |
+| Facility | Customer 0 | Customer 1 | Customer 2 |
 |---|---:|---:|---:|
 | A | 1 | 2 | 8 |
 | B | 5 | 3 | 1 |
 
-주문 물량 xᵢⱼ는 음이 아니고 각 고객에 Σᵢxᵢⱼ=1, 시설마다 Σⱼxᵢⱼ≤3yᵢ다. 상위 문제는 개설비 4yₐ+5yᵦ와 배정 비용 추정 θ를 최소화한다.
+Shipment quantities xᵢⱼ are nonnegative. Each customer satisfies Σᵢxᵢⱼ=1 and each facility satisfies Σⱼxᵢⱼ≤3yᵢ. The master problem minimizes the opening costs 4yₐ+5yᵦ plus an estimate θ of the assignment cost.
 
-1. y를 하나 선택하라. 둘 다 닫으면 불가능하므로 이 예제에서는 yₐ+yᵦ≥1이라는 가능성 제약을 넣어라.
-2. A만 열면 배정비 11이다. α=(1,2,8), β=(0,7)를 써라. 모든 고객·시설에서 αⱼ−βᵢ≤cᵢⱼ이고 β≥0이다.
-3. 그러면 다른 개설 선택에도 배정 비용이 Σα−3Σβᵢyᵢ 이상이다. θ≥11−21yᵦ를 추가하라.
-4. B만 열면 α=(5,3,1), β=(4,0)에서 θ≥9−12yₐ를 얻는다.
-5. 둘 다 열면 각 고객의 싼 시설에 배정해 비용 4다. α=(1,2,1), β=(0,0)에서 θ≥4를 추가한다.
-6. 각 절단 부등식은 그때의 y에서만 참인 값 대입이 아니다. 쌍대 조건 때문에 모든 y에 유효하다는 점을 확인하라.
+1. Choose a value of y. Closing both facilities is infeasible, so add the feasibility constraint yₐ+yᵦ≥1 for this example.
+2. With only A open, the assignment cost is 11. Use α=(1,2,8) and β=(0,7). For every customer and facility, αⱼ−βᵢ≤cᵢⱼ and β≥0.
+3. This bounds the assignment cost below by Σα−3Σβᵢyᵢ for other opening decisions as well. Add θ≥11−21yᵦ.
+4. With only B open, α=(5,3,1) and β=(4,0) give θ≥9−12yₐ.
+5. With both facilities open, assign customers to their cheapest facilities for a cost of 4. Use α=(1,2,1) and β=(0,0) to add θ≥4.
+6. Verify that each cut is valid for every y by dual feasibility, even though it was derived at a particular y.
 
-최종 상위 모형은 A만 열 때 15, B만 열 때 14, 둘 다 열 때 13을 준다. 둘 다 열고 고객 0·1은 A, 고객 2는 B에 배정하면 실제 비용도 13이다. 하한과 상한이 만나므로 완료다.
+The final master model gives 15 with only A open, 14 with only B open, and 13 with both open. Opening both and assigning customers 0 and 1 to A and customer 2 to B gives a feasible solution of cost 13. The lower and upper bounds agree.
 
-부분 문제가 정수 문제라면 LP 쌍대 절단만으로 그 정수 최적값을 그대로 표현하지 못할 수 있다. 논리 기반 Benders 등 별도 조건이 필요하다. 불가능한 부분 문제에서 θ에 임의의 큰 수만 넣고 넘어가지 마라. 실제로 어떤 y를 배제할 수 있는지 증거를 만들어라.
+If the subproblem is integer, LP dual cuts alone may fail to express its integer optimum exactly. Additional conditions, such as those for logic-based Benders decomposition, are needed. If a subproblem is infeasible, derive a certificate identifying which values of y you can rule out. Assigning an arbitrary large value to θ does not establish such a certificate.
 
-## 7. 큰 게임을 작은 게임으로 바꿀 때
+## 7. Reduce a Large Game to a Smaller Game
 
-### 상태의 특징이 미래를 보존하는가
+### Do the State Features Preserve the Future?
 
-Kayles에서 핀 2개가 붙어 있으면 한 번에 둘을 지워 이길 수 있다. 핀 하나씩이 떨어져 있으면 한 번에 하나씩만 지우므로 선공이 진다. “남은 핀 개수=2”라는 특징만으로 두 판을 합치면 승패가 사라진다.
+In Kayles, two adjacent pins can be removed in a single turn to win. If the two pins are isolated, each turn removes just one pin and the first player loses. Merging the positions under the feature “2 pins remaining” loses the win–loss distinction.
 
-정확히 묶으려면 같은 대표 상태로 가는 원본들에서 합법 행동의 대응, 보상, 다음 대표 상태의 분포가 같고 정보 제한도 같아야 한다. 이를 보이지 못하면 특징 기반 정책이나 근사 모형으로 분류하고 원래 환경에서 평가하라.
+To merge states exactly, verify that originals mapped to the same representative have corresponding legal actions, equal rewards, equal distributions over next representatives, and the same information constraints. Otherwise, treat the result as a feature-based policy or an approximate model and evaluate it in the original environment.
 
-### 전략을 몇 개만 남겼는가
+### Did You Restrict the Strategy Set?
 
-보상 표가 [[1,−1],[0,0]]인 제로섬 게임에서 첫 열만 남기면 첫 행이 1점을 보장한다. 빠진 둘째 열을 넣으면 첫 행은 −1을 받을 수 있고, 원래 보장 최댓값은 둘째 행의 0이다.
+In a zero-sum game with payoff matrix [[1,−1],[0,0]], keeping only the first column lets the first row guarantee 1. Adding the omitted second column gives the first row a possible payoff of −1, while the second row gives the original game's best guaranteed payoff of 0.
 
-1. 현재 전략 목록으로 작은 게임을 풀어라.
-2. 그 혼합전략을 상대로 원래의 모든 허용 전략에서 최적 대응을 찾아라.
-3. 새 대응을 목록에 넣고 다시 풀어라. 이를 양쪽에서 반복하는 방법이 double oracle이다.
-4. 양쪽의 전체 최적 대응으로 구한 하한과 상한이 만나면 원래 게임에서 보장된다. 일부 상대만 탐색했으면 해당 목록에서의 결과다.
-5. 이동 수를 줄이는 매크로 행동, 큰 지형 구역, 카드 군집, 짧은 전망 길이는 각각 무엇을 버렸는지 기록하라. 좋은 실측 성능과 전역 증명을 따로 보고하라.
+1. Solve the smaller game with the current list of strategies.
+2. Find a best response to the resulting mixed strategy over every strategy allowed in the original game.
+3. Add the new response to the list and solve again. Repeating this process for both sides is the double-oracle method.
+4. When the lower and upper bounds from full best responses for both sides agree, the guarantee holds in the original game. If you searched only some opponent strategies, the result applies to that list.
+5. Record what each reduction discards, whether it uses macro-actions to reduce the move count, larger terrain regions, clusters of cards, or a shorter horizon. Report measured performance and global proofs separately.
 
-이런 축약을 여러 층으로 겹칠 때 한 층의 정확성이 다음 층의 휴리스틱 선택까지 보장하지 않는다. 원래 입력과 규칙에서 마지막 후보를 검증하는 단계를 유지하라.
+When composing several reductions, correctness at one layer provides no guarantee for a heuristic decision at a later layer. Keep a final validation step that checks the candidate on the original input under the original rules.

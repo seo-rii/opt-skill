@@ -1,163 +1,163 @@
-# 연속 최적화를 풀고 오차까지 설명하기
+# Solve continuous optimization problems and account for error
 
-## 목차
+## Contents
 
-1. 연속 문제인지 확인
-2. 볼록성 판별
-3. 경사·좌표·투영 선택
-4. 접선으로 최적값 경계 구하기
-5. KKT 조건과 경계해
-6. 미분 불가능한 목적
-7. 비볼록 문제와 구간 경계
-8. 노이즈·스케일·정확한 검산
+1. Check whether the problem is continuous
+2. Establish convexity
+3. Choose gradient, coordinate, or projected methods
+4. Bound the optimum with a tangent
+5. KKT conditions and boundary solutions
+6. Nondifferentiable objectives
+7. Nonconvex problems and interval bounds
+8. Noise, scaling, and exact checks
 
-## 1. 움직일 수 있는 값과 목표를 먼저 써라
+## 1. State the variable domains and objective first
 
-아래에서는 f(x)를 최소화한다. 최대화는 −f(x)를 최소화할 수 있지만, 볼록성 조건은 부호를 바꾼 함수에서 확인하라.
+The following procedures minimize f(x). For maximization, minimize −f(x) and check the convexity conditions for that negated function.
 
-1. 변수 x의 각 성분이 연속적인 양인지, 정수 선택인지 써라. 연속해를 반올림했을 때 제약이 보존되는지 확인하기 전에는 정수 답으로 사용하지 마라.
-2. 가능한 영역 C를 써라. 구간, 단체, 공, 선형 제약, 비선형 제약 중 무엇인지 구분하라.
-3. 함수값, 미분값, 한 번 평가하는 비용을 확인하라. 시뮬레이션의 평균을 평가한다면 난수와 반복 횟수도 적어라.
-4. 닫힌 경계인지 확인하라. x<1에서 x 최대화는 1에 접근할 수 있어도 1을 달성하지 못한다.
-5. 정확한 최적값, 허용 오차 내의 값, 시간 내 최고 실측점 중 무엇이 필요한지 고정하라.
+1. Identify which components of x are continuous quantities and which are integer choices. Before treating a rounded continuous solution as an integer solution, verify that rounding preserves the constraints.
+2. Specify the feasible region C. Distinguish intervals, simplices, balls, linear constraints, and nonlinear constraints.
+3. Establish how to evaluate the function and its derivatives, and what one evaluation costs. If evaluating an average from simulations, record the randomness and the number of repetitions as well.
+4. Check whether the boundary is included. Maximizing x subject to x<1 lets you approach 1 without attaining it.
+5. State whether the task requires an exact optimum, a value within a tolerance, or the best point observed within the time limit.
 
-f가 여러 변수의 합이어도 변수끼리 공유하는 제약이 있으면 각 항을 따로 최적화할 수 없다. 먼저 분리 가능성을 확인하라.
-솔버의 종료 메시지만 읽지 말고 후보의 합법성, 목적값, 경계와 남은 오차를 확인하라. 기본 절차는 [증명 문서](proof.md)를 따라라.
+Even if f is a sum of terms, shared constraints between variables can prevent you from optimizing each term independently. Check separability first.
+Alongside the solver status, check the candidate's feasibility, objective value, bounds, and remaining error. Follow the general procedure in [optimality proofs](proof.md).
 
-## 2. 볼록성을 확인한 뒤 보장 범위를 정하라
+## 2. Establish convexity and what it guarantees
 
-집합 C가 볼록하다는 것은 두 가능한 점을 잇는 선분 전체도 가능하다는 뜻이다. 함수가 볼록하다는 것은 그 선분에서 함수값이 양 끝 값의 가중평균 이하라는 뜻이다.
+A set C is convex if the entire line segment between any two feasible points is feasible. A function is convex if, along that segment, its value is at most the corresponding weighted average of the endpoint values.
 
-| 식이나 영역 | 먼저 사용할 성질 | 확인할 조건 |
+| Expression or feasible region | Property to use first | Condition to check |
 |---|---|---|
-| 선형 목적과 선형 등식·부등식 | LP | 정의역, 부등호, 변수 범위 |
-| 제곱합이나 양의 준정부호 이차형식 | 볼록 이차 목적 | 행렬의 대칭성과 양의 준정부호 |
-| 볼록 함수들의 음이 아닌 가중합 | 볼록성 보존 | 가중치가 음수가 아닌가 |
-| 볼록 함수들의 최댓값 | 볼록성 보존 | 미분이 안 되는 경계도 처리하는가 |
-| f(x) ≤ c인 영역 | f가 볼록하면 볼록 집합 | ≥ 방향으로 바꾸지 않았는가 |
-| g(x)=0인 영역 | g가 아핀일 때 볼록 | 비선형 등식을 임의로 허용하지 않았는가 |
-| 정수·이산 선택이 있는 영역 | 볼록 영역으로 바로 볼 수 없다 | 연속 완화의 경계와 실제 후보 구별 |
+| Linear objective with linear equalities and inequalities | LP | Check the domain, inequality directions, and variable bounds. |
+| Sum of squares or positive semidefinite quadratic form | Convex quadratic objective | Check matrix symmetry and positive semidefiniteness. |
+| Nonnegative weighted sum of convex functions | Convexity is preserved | Check that every weight is nonnegative. |
+| Maximum of convex functions | Convexity is preserved | Handle transitions where the maximum is nondifferentiable. |
+| Region defined by f(x) ≤ c | A convex set when f is convex | Check that the inequality is in the ≤ direction. |
+| Region defined by g(x)=0 | A convex set when g is affine | Check whether any nonlinear equalities are present. |
+| Region with integer or discrete choices | Convexity cannot be assumed | Distinguish the continuous relaxation's bound from an actual feasible candidate. |
 
-열린 볼록 영역에서 두 번 미분 가능한 함수는 그 영역 전체에서 Hessian이 양의 준정부호인지 보이라. 임의의 방향 d에 대해 dᵀH(x)d ≥ 0이라는 조건이다.
-닫힌 경계에서는 연속성까지 확인하라. 등식 때문에 낮은 차원의 공간에 놓인 문제는 자유 변수로 다시 쓰거나 허용 방향으로 조건을 제한하라.
-몇 점에서 고유값을 계산해 모두 양수여도 정의역 전체에 대한 증명은 아니다. 행렬이 상수인 이차식이면 정확한 분해나 엄밀한 오차 검사를 검토하라.
-볼록함수의 지역 최솟값은 전역 최솟값이다. 엄격한 볼록성은 최적해가 존재할 때 유일성을 준다. 최적해 존재 자체도 따로 확인하라.
+For a twice-differentiable function on an open convex region, show that its Hessian is positive semidefinite everywhere in the region. This means dᵀH(x)d ≥ 0 for every direction d.
+Check continuity at closed boundaries as well. If equalities confine the problem to a lower-dimensional space, express it in free variables or restrict the condition to feasible directions.
+Positive eigenvalues at a finite sample of points cannot establish convexity over the whole domain. For a quadratic with a constant matrix, consider an exact factorization or a rigorous error check.
+A local minimum of a convex function is global. Strict convexity gives uniqueness if a minimizer exists. Establish existence separately.
 
-**실패 예를 확인하라.** f(x)=x⁴−x²에서 f′(0)=0이지만 f(0)=0보다 f(1/2)=−3/16이 낮다. 도함수가 0이라는 조건만으로 최소라고 말하지 마라.
+**Check a counterexample.** For f(x)=x⁴−x², f′(0)=0 and f(0)=0, while f(1/2)=−3/16 is smaller. A zero derivative establishes stationarity only.
 
-## 3. 경사·좌표·투영 방법을 선택하라
+## 3. Choose gradient, coordinate, or projected methods
 
-### 경사 하강
+### Gradient descent
 
-1. 현재 x에서 f와 기울기 g=∇f(x)를 계산하라.
-2. x′=x−ηg로 이동하라. 학습률 η는 양수다.
-3. 값과 제약을 다시 검사하고, 값이 나빠지면 η를 줄이는 선 탐색을 검토하라.
-4. 종료 시 함수값 변화와 기울기만 보지 말고 4절의 목적값 경계도 구할 수 있는지 확인하라.
+1. Evaluate f and the gradient g=∇f(x) at the current x.
+2. Move to x′=x−ηg, where the step size η is positive.
+3. Recheck the objective value and constraints. If the value worsens, consider a line search that decreases η.
+4. At termination, examine changes in the objective and the gradient, and check whether you can bound the objective as in Section 4.
 
-기울기의 Lipschitz 상수 L이 확인된 볼록한 매끄러운 문제에서는 η≤1/L 같은 조건을 이용할 수 있다. 근거 없이 L을 추정한 값에는 같은 이론적 보장을 붙이지 마라.
-예를 들어 f(x)=(x−3)²에서 L=2다. η=1.1이면 오차 x−3이 매번 −1.2배가 되어 멀어진다. “계속 이동한다”는 것과 수렴은 별개다.
-Newton이나 BFGS는 곡률 정보를 이용해 빠르게 개선할 수 있다. 비볼록 문제에서는 방향이 하강인지, Hessian이 불안정한지 확인하고 선 탐색·신뢰 영역 같은 보호 절차를 적용하라.
+For a smooth convex problem with a verified Lipschitz constant L for the gradient, you can use conditions such as η≤1/L. An unverified estimate of L does not establish the same guarantee.
+For example, f(x)=(x−3)² has L=2. With η=1.1, the error x−3 is multiplied by −1.2 at every step and grows in magnitude. Check convergence independently of whether the iterates keep moving.
+Newton and BFGS methods can improve a solution quickly using curvature information. On nonconvex problems, check that the direction is a descent direction and that the Hessian is well behaved. Use safeguards such as a line search or trust region.
 
-### 좌표 하강
+### Coordinate descent
 
-다른 좌표를 고정하고 한 좌표씩 줄여라. 한 좌표의 최적값을 싸게 구할 수 있을 때 검토하라.
-각 좌표를 바꿀 때 공유 제약이 깨지는지 확인하라. 제약 때문에 두 좌표를 같이 바꿔야 하면 한 좌표씩만 움직여서는 막힐 수 있다.
-미분 불가능한 일반 목적에서 각 좌표로 개선할 수 없다는 사실만으로 전역 최적을 선언하지 마라. 수렴 정리의 매끄러움·분리 구조·순환 방문 조건을 확인하라.
+Reduce the objective along one coordinate at a time with the others fixed. Consider this method when optimizing a single coordinate is cheap.
+Check shared constraints after each coordinate change. If feasibility requires changes to two coordinates together, single-coordinate steps can stall.
+For a general nondifferentiable objective, verify the convergence theorem's assumptions on smoothness, separability, and cyclic visitation before treating coordinatewise stationarity as global optimality.
 
-### 투영 경사
+### Projected gradient descent
 
-가능 영역 C로의 유클리드 투영 Π_C를 계산할 수 있으면 x′=Π_C(x−η∇f(x))를 써라.
-상자 제약 lᵢ≤xᵢ≤uᵢ이면 각 좌표를 범위 안으로 잘라 넣으면 된다. 일반 선형 제약에서 좌표마다 자르는 방식은 정확한 투영이 아닐 수 있다.
-가능 영역이 닫힌 비어 있지 않은 볼록 집합이면 유클리드 투영은 유일하다. 비볼록 영역에 같은 수렴 보장을 옮기지 마라.
-최적점이 경계에 있으면 원래 기울기가 0일 필요가 없다. 투영 후 변하지 않는지와 합법적인 방향에서 개선할 수 없는지 보라.
+If you can compute the Euclidean projection Π_C onto the feasible region C, use x′=Π_C(x−η∇f(x)).
+For box constraints lᵢ≤xᵢ≤uᵢ, clip each coordinate to its allowed range. General linear constraints may require a projection that couples coordinates.
+A nonempty closed convex feasible region has a unique Euclidean projection. Establish separate convergence guarantees for nonconvex regions.
+At a boundary optimum, the original gradient may be nonzero. Check whether projection leaves the point fixed and whether any feasible direction permits improvement.
 
-**작은 예를 실행하라.** f(x)=(x−3)², C=[0,2], η=1/4에서 x=0으로 시작하면 0 → 3/2 → 2로 움직인다. 점수는 9 → 9/4 → 1이다. x=2의 도함수는 −2지만 더 오른쪽은 허용되지 않는다.
+**Run a small example.** With f(x)=(x−3)², C=[0,2], and η=1/4, starting at x=0 gives 0 → 3/2 → 2. The objective values are 9 → 9/4 → 1. The derivative at x=2 is −2, but movement farther right is infeasible.
 
-## 4. 접선으로 모든 해의 하한을 구하라
+## 4. Bound the optimum below with a tangent
 
-미분 가능한 볼록함수라면 같은 정의역의 모든 y에 대해 f(y) ≥ f(x)+∇f(x)ᵀ(y−x)다. 따라서 오른쪽의 선형식을 가능한 영역에서 최소화하면 참 최적값의 하한을 얻는다.
-볼록성 판별과 이 접선 조건은 [Boyd·Vandenberghe 공식 교재 자료](https://web.stanford.edu/~boyd/cvxbook/bv_cvxslides.pdf)의 3장 조건을 따른다.
+For a differentiable convex function, f(y) ≥ f(x)+∇f(x)ᵀ(y−x) for every y in the domain. Minimizing the affine right-hand side over the feasible region gives a lower bound on the true optimum.
+See Chapter 3 of [Boyd and Vandenberghe's textbook slides](https://web.stanford.edu/~boyd/cvxbook/bv_cvxslides.pdf) for the convexity tests and tangent inequality.
 
-1. 합법 후보 x를 골라 U=f(x)를 계산하라.
-2. m을 minᵧ∈C ∇f(x)ᵀ(y−x)의 정확한 값 또는 유효한 하한으로 구하라.
-3. L=f(x)+m으로 두어라. L≤OPT≤U다.
-4. U−L≤ε이면 해당 입력에서 가산 오차 ε를 보장한다. ∇f의 수치 오차와 선형 하위 문제의 오차도 경계에 반영하라.
+1. Choose a feasible candidate x and compute U=f(x).
+2. Compute m as the exact value of minᵧ∈C ∇f(x)ᵀ(y−x) or a valid lower bound on it.
+3. Set L=f(x)+m. Then L≤OPT≤U.
+4. If U−L≤ε, the candidate has additive error at most ε on this instance. Account for numerical error in ∇f and the linear subproblem when establishing the bound.
 
-상자 C에서는 기울기 성분이 양수면 해당 좌표의 아래끝, 음수면 위끝에서 선형식이 최소다. 다른 제약에는 LP나 해당 구조의 선형 최적화기를 사용할 수 있다.
-정의역이 무한하면 접선의 최솟값이 −∞일 수 있다. 그때는 현재 하한이 쓸모없다는 뜻이며 원래 문제가 무한하다고 바로 결론 내리지 마라.
+For a box C, the linear expression is minimized at a coordinate's lower endpoint when its gradient component is positive and at its upper endpoint when the component is negative. For other constraints, use an LP solver or a linear optimizer suited to the structure.
+On an unbounded domain, a tangent can have minimum −∞. This gives an uninformative lower bound and leaves boundedness of the original problem open.
 
-**위의 이차식에서 확인하라.** x=1의 접선은 8−4y다. [0,2]에서 하한은 0이며 후보 x=2의 점수 1과 아직 차이가 있다.
-x=2의 접선은 5−2y다. 같은 구간에서 최소는 1이다. 후보의 1과 하한의 1이 같아 최적성 증명이 끝난다.
-이 계산은 분수와 정수만 쓰므로 부동소수점 근사 없이 검산할 수 있다.
+**Check the quadratic example.** The tangent at x=1 is 8−4y. Its minimum over [0,2] is 0, leaving a gap to the candidate x=2 with value 1.
+The tangent at x=2 is 5−2y, whose minimum over the same interval is 1. This lower bound equals the candidate value, certifying optimality.
+This calculation uses only integers and fractions, so it can be checked without floating-point approximations.
 
-## 5. KKT 조건으로 경계해를 검사하라
+## 5. Check boundary solutions with the KKT conditions
 
-미분 가능한 최소화 f(x), 부등식 gᵢ(x)≤0, 등식 Ax=b를 생각하라. 승수 λᵢ≥0와 자유로운 승수 ν를 함께 찾아 아래를 확인하라.
+Consider minimizing a differentiable f(x) subject to inequalities gᵢ(x)≤0 and equalities Ax=b. Find multipliers λᵢ≥0 and unrestricted multipliers ν and check the following conditions.
 
-1. 후보가 모든 제약을 만족한다.
-2. 부등식 승수가 모두 음이 아니다.
-3. λᵢgᵢ(x)=0이다. 느슨한 제약의 승수는 0이다.
-4. ∇f(x)+Σᵢλᵢ∇gᵢ(x)+Aᵀν=0이다.
+1. The candidate satisfies every constraint.
+2. The inequality multipliers are nonnegative.
+3. λᵢgᵢ(x)=0. Every slack constraint has a zero multiplier.
+4. ∇f(x)+Σᵢλᵢ∇gᵢ(x)+Aᵀν=0.
 
-볼록한 f,gᵢ와 아핀 등식에서 이 조건을 만족하는 후보와 승수는 전역 최적성을 증명하는 충분조건이 된다.
-최적해이면 반드시 이런 승수가 존재한다고 역으로 주장할 때는 Slater 조건 등 제약 자격을 확인하라. 정의역의 상대 내부에서 등식을 만족하고 부등식을 엄격히 만족하는 점이 존재하는지가 대표적인 조건이다.
-필요성과 충분성을 분리하라. Slater가 실패했다는 사실만으로 후보가 최적이 아니라고 판정하지 마라. 다른 직접 증명이 가능하다.
+For convex f and gᵢ with affine equalities, a feasible candidate and multipliers satisfying these conditions certify global optimality.
+To conclude that every optimizer admits these multipliers, check a constraint qualification such as Slater's condition. A typical condition is a point in the relative interior of the domain that satisfies the equalities and strictly satisfies the inequalities.
+Keep necessity separate from sufficiency. If Slater's condition fails, you may still be able to prove optimality directly.
 
-**경계 예를 계산하라.** f(x)=(x−3)²에서 g₁=x−2, g₂=−x로 두면 x=2, λ₁=2, λ₂=0이 네 조건을 만족한다. −2+2−0=0이고 각 곱도 0이다.
-**자격 조건의 반례도 보라.** f(x)=x를 x²≤0 아래에서 최소화하면 합법해는 x=0 하나뿐이다. 그러나 1+λ·2x=0을 만족하는 λ는 없다. 최적해는 존재하지만 이 표현의 KKT 승수가 존재하지 않는다.
-조건과 논증은 [Boyd·Vandenberghe의 쌍대성 강의](https://web.stanford.edu/~boyd/cvxbook/bv_cvxslides.pdf)의 KKT·Slater 절에서 확인하라.
+**Compute a boundary example.** For f(x)=(x−3)², let g₁=x−2 and g₂=−x. The point x=2 with λ₁=2 and λ₂=0 meets all four conditions. The stationarity equation is −2+2−0=0 and each complementary product is zero.
+**Check a counterexample without a constraint qualification.** Minimizing f(x)=x subject to x²≤0 gives the only feasible point x=0. No λ satisfies 1+λ·2x=0 there. The optimum exists, but this formulation has no KKT multipliers.
+Check the KKT and Slater sections in [Boyd and Vandenberghe's duality lectures](https://web.stanford.edu/~boyd/cvxbook/bv_cvxslides.pdf).
 
-## 6. 미분할 수 없는 점을 처리하라
+## 6. Handle nondifferentiable points
 
-절댓값, 최댓값, 조각별 선형함수에서는 모서리에서 미분이 존재하지 않을 수 있다. 억지로 임의의 미분값 하나를 최적성 조건으로 사용하지 마라.
-볼록함수의 부분기울기 g는 모든 y에서 f(y)≥f(x)+gᵀ(y−x)를 만족하는 벡터다. 이 조건이면 4절의 하한에도 사용할 수 있다.
-|x|에서 x=0의 부분기울기는 [−1,1]이다. 0이 포함되므로 제약 없는 문제의 최적점임을 확인할 수 있다.
-제약이 있으면 가능한 방향과 법선 조건까지 포함하라. 부분기울기에 0이 없다는 사실만으로 경계 최적해를 배제하지 마라.
+Absolute values, pointwise maxima, and piecewise linear functions may have corners where no derivative exists. Use a valid optimality condition for such points.
+A subgradient g of a convex function satisfies f(y)≥f(x)+gᵀ(y−x) for every y. It therefore gives a lower bound by the method in Section 4.
+For |x|, the subdifferential at x=0 is [−1,1]. It contains 0, certifying an unconstrained minimum.
+With constraints, incorporate feasible directions and the normal cone condition. A point on the boundary can be optimal even if its subdifferential does not contain 0.
 
-- 단순한 절댓값·최댓값이면 보조 변수로 LP 또는 볼록 제약을 만들 수 있는지 보라.
-- f+h에서 f는 매끄러운 볼록함수이고 h는 닫힌 볼록함수라면 proximal gradient를 검토하라. h는 −∞를 갖지 않고 유한한 값을 갖는 점이 적어도 하나 있어야 한다.
-- 먼저 경사 방향으로 이동한 v를 구하고, h(z)+‖z−v‖²/(2η)를 최소화하는 z를 구하라. 이 부분 문제를 싸게 풀 수 있는지 확인하라.
-- 부분기울기 방법의 마지막 점이 단조롭게 좋아진다고 가정하지 마라. 정리에 맞는 학습률, 평균 또는 최고 기록의 사용 여부를 확인하라.
-- 작은 ε로 매끄럽게 바꾸면 다른 목적함수가 된다. 원래 함수와의 차이를 전역적으로 제한해야 원래 문제의 오차도 보고할 수 있다.
+- For simple absolute values or maxima, check whether auxiliary variables yield an LP or suitable convex constraints.
+- For f+h with smooth convex f and closed convex h, consider proximal gradient. Require h to be proper, meaning it never takes −∞ and is finite somewhere.
+- Take a gradient step to obtain v, then find z minimizing h(z)+‖z−v‖²/(2η). Check whether this subproblem is cheap to solve.
+- Subgradient iterates may fail to improve monotonically. Check the theorem for the allowed step sizes and whether you should use an average or the best iterate found.
+- Smoothing with a small ε changes the objective. Establish a global bound on the difference from the original function to report error for the original problem.
 
-학습률·기울기 Lipschitz 조건과 부분 문제 오차는 [Parikh·Boyd의 Proximal Algorithms 원문](https://web.stanford.edu/~boyd/papers/pdf/prox_algs.pdf)의 4.2절에서 확인하라.
+See Section 4.2 of [Parikh and Boyd's *Proximal Algorithms*](https://web.stanford.edu/~boyd/papers/pdf/prox_algs.pdf) for step sizes, gradient Lipschitz conditions, and subproblem error.
 
-## 7. 비볼록 문제에서 지역 개선과 전역 경계를 함께 써라
+## 7. Combine local improvement and global bounds for nonconvex problems
 
-다른 초기점으로 반복 실행하고 후보를 모아 더 좋은 지역해를 찾아라. 여러 시작점이 같은 답을 줘도 탐색하지 않은 영역이 남으면 전역 증명은 남아 있다.
-f(x)=x⁴−x²는 (x²−1/2)²−1/4로 쓸 수 있다. 어느 x에서도 −1/4 이상이고 x=±1/√2에서 달성하므로 전역 최솟값이 −1/4다. 좋은 수치값을 찾은 뒤 이런 항등식이나 완화를 탐색하라.
+Run the method from multiple starting points to collect better local solutions. Agreement across several starts leaves global optimality open if some regions are unexplored.
+Write f(x)=x⁴−x² as (x²−1/2)²−1/4. It is at least −1/4 everywhere and attains that value at x=±1/√2, proving that −1/4 is the global minimum. After finding a good numerical value, look for an identity or relaxation of this kind.
 
-### 구간으로 영역 전체를 덮기
+### Cover the whole region with intervals
 
-합법 후보를 찾은 경우 그 목적값을 U로 저장하라. 아직 후보가 없으면 유한한 상한과 최적값 간격을 보고하지 마라.
+If you have a feasible candidate, store its objective value as U. Report a finite incumbent upper bound and an optimality gap only once you have a feasible candidate.
 
-1. 원래의 모든 해가 들어가는 유효한 초기 구간·상자를 정하라. 임의로 좁히지 마라.
-2. 각 상자의 함수값 하한과 제약 가능성을 계산하라. 모든 연산의 반올림이 참 값을 포함하도록 방향을 정하라.
-3. 상자 하한이 현재 합법해 U 이상이면 최적해 하나를 찾을 때 버려라. 제약을 만족할 수 없는 상자도 버려라.
-4. 남은 상자를 나누고 반복하라. L은 U와 모든 미처리·처리 중 상자 하한의 최솟값이다. 모든 상자를 정당하게 제거했다면 L=U다.
-5. U−L≤ε이면 정의한 영역에서 오차를 보장한다. 시간 종료 때는 미처리 영역과 간격을 그대로 보고하라.
+1. Choose valid initial intervals or boxes containing every solution to the original problem. Justify any restriction of the search region.
+2. Compute a lower bound for the function and check possible feasibility in each box. Use outward rounding for every operation so the interval contains the true value.
+3. When finding one optimum, discard any box whose lower bound is at least the incumbent U. Discard boxes that cannot satisfy the constraints as well.
+4. Split the remaining boxes and repeat. Take L to be the minimum of U and the lower bounds of all unprocessed and in-progress boxes. If all boxes have been validly discarded, L=U.
+5. If U−L≤ε, you have a guarantee on the specified region. At timeout, report the unexplored region and the remaining gap.
 
-일반 float로 계산한 상한·하한은 반올림 때문에 참 값을 놓칠 수 있다. 유리수 구간이나 검증된 구간 연산을 사용하라. 지원 함수와 정확한 동작을 확인하지 않은 라이브러리에 보장을 맡기지 마라.
-x∈[0,1]에서 x−x를 단순 구간 계산하면 [−1,1]이 나오지만 실제 값은 0이다. 같은 변수를 반복 사용하면 경계가 느슨해질 수 있다. 식 정리와 분할로 개선하라.
-고정밀 계산은 오차를 줄이지만 자동으로 엄밀한 구간 증명을 만들어 주지는 않는다. [mpmath 문서](https://mpmath.org/doc/current/contexts.html)에서도 일반 고정밀 문맥과 구간 문맥의 차이를 확인하라.
+Ordinary floating-point computations of bounds can miss the true value due to rounding. Use rational intervals or verified interval arithmetic. Confirm the library's supported functions and exact semantics before relying on its guarantees.
+For x∈[0,1], naive interval arithmetic on x−x gives [−1,1], although the true value is 0. Repeated use of the same variable can loosen bounds. Simplify expressions or split intervals to improve them.
+Higher precision reduces numerical error. A rigorous interval proof still requires an enclosure. See the [mpmath documentation](https://mpmath.org/doc/current/contexts.html) for how its ordinary high-precision and interval contexts differ.
 
-## 8. 노이즈, 스케일, 정확한 검산
+## 8. Noise, scaling, and exact checks
 
-- 함수가 시뮬레이션 결과라면 같은 x에서 여러 번 평가해 잡음 크기를 재라. 개선량이 잡음보다 작으면 한 번의 비교로 후보를 고르지 마라.
-- 두 후보를 같은 외부 시나리오에서 비교하고 내부 난수를 별도로 관리하라. 반복 평가의 독립 단위와 최종 검증 자료는 [실험 설계](experiments.md)를 따라라.
-- 미분이 없고 한 번 평가가 비싸면 Bayesian optimization, 차원이 비교적 작고 연속적이면 적절한 derivative-free 방법을 검토하라. 사용한 변수 영역과 평가 예산을 명시하라.
-- 불연속·노이즈가 큰 목적에 수치미분을 넣으면 미분 오차가 폭증할 수 있다. 유한차분의 간격을 여러 크기로 바꾸어 안정성을 확인하라.
-- 분석적 미분이나 자동미분을 쓸 때도 작은 사례와 방향 미분으로 대조하라. [SciPy check_grad](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.check_grad.html)는 유한차분 대조를 돕는다. 검사 통과가 모든 점의 정확성을 증명하지는 않는다.
-- 한 변수의 단위가 매우 크면 스케일을 맞춰라. 예를 들어 10⁶x²+y²에서 z=1000x로 바꾸면 z²+y²가 된다. x의 범위와 실제 출력 복원도 같은 변환으로 처리하라.
-- 허용 오차가 원래 단위에서 얼마인지 환산하라. 목적값을 10⁶배 줄인 뒤 같은 종료 허용치를 사용하면 원래 목적값의 오차 허용 범위가 달라진다.
-- 유리수 증서를 얻을 수 있으면 후보와 승수를 분수로 복원해 원래 제약과 KKT·쌍대 부등식을 다시 검사하라. 가까운 분수라는 이유만으로 제약 위반을 무시하지 마라.
-- 결과에는 합법성 잔차, 목적값, 근거 있는 하한, 오차 구간, 탐색 예산을 적어라. 수치 정상 종료와 전역 최적성 증명은 각각 수행한 검사를 명시하라.
+- For an objective derived from simulation, evaluate the same x repeatedly to estimate the noise level. An improvement smaller than the noise needs more than one comparison.
+- Compare two candidates on the same external scenarios and manage their internal randomness separately. See [experimental design](experiments.md) to define the independent unit of a repeated evaluation and choose final validation data.
+- If derivatives are unavailable and each evaluation is expensive, consider Bayesian optimization. For relatively low-dimensional continuous problems, consider an appropriate derivative-free method. State the variable domains and evaluation budget.
+- Finite differences can have large errors on discontinuous or noisy objectives. Try several step sizes and compare their stability.
+- Check analytical or automatic derivatives on small cases and against directional derivatives. [SciPy's `check_grad`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.check_grad.html) compares with finite differences. A passing check is evidence at the points tested.
+- Rescale variables with very different units. For example, setting z=1000x transforms 10⁶x²+y² into z²+y². Use the same transformation for the bounds on x and to reconstruct the reported answer.
+- Convert tolerances into the original units. If you scale down the objective by 10⁶ and keep the same stopping tolerance, the allowed error in original units changes.
+- If an exact rational certificate is possible, reconstruct the candidate and multipliers as fractions and recheck the original constraints and the KKT or dual inequalities. Require feasibility and the correct inequalities even when the fractions are close to the estimates.
+- Report feasibility residuals, the objective value, justified lower bounds, the error interval, and the search budget. State separately which checks support normal numerical termination and which certify global optimality.
 
-[Scipy minimize 공식 문서](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize.html)에서 선택한 방법의 미분·제약·경계 지원을 확인하라. 내장 도구의 LP와 행렬 게임 검산은 [실행 도구](tools.md)에 있다.
+Check the selected method's support for derivatives, constraints, and bounds in the [official SciPy `minimize` documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize.html). See [the tools reference](tools.md) for the included LP and matrix-game checks.
 
-### 작은 계산을 그대로 재현하기
+### Reproduce the small calculation
 
-다음 Python 예제는 `fractions.Fraction`으로 실제 실행했다. `확인 완료`가 출력됐다. 이것은 아래 계산을 검산하며, 임의 함수의 볼록성이나 모든 실수에 대한 항등식을 검사하는 코드는 아니다.
+The following Python example was run with `fractions.Fraction` and printed `Checks passed`. It verifies the calculations shown here. Proving convexity of an arbitrary function or an identity over all reals requires a separate argument.
 
 ```python
 from fractions import Fraction as Q
@@ -173,5 +173,5 @@ for x, expected in [(Q(1), Q(0)), (Q(2), Q(1))]:
     lower = min(f(x) + 2 * (x - 3) * (y - x) for y in [Q(0), Q(2)])
     assert lower == expected
 assert 2 * (Q(2) - 3) + 2 == 0
-print("확인 완료")
+print("Checks passed")
 ```

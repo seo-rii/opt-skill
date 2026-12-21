@@ -1,183 +1,183 @@
-# 동시 선택·균형·약속·협력의 계산
+# Computing equilibria for simultaneous play, commitment, and cooperation
 
-## 목차
+## Contents
 
-- 1절에서 무엇을 구해야 하는지 고르라.
-- 2절에서 2인 제로섬의 값을 증명하라.
-- 3절에서 일반합 내시균형과 근사 오차를 검사하라.
-- 4절에서 순차 게임의 믿을 수 있는 대응을 확인하라.
-- 5절에서 CE·CCE와 학습의 보장을 구별하라.
-- 6절에서 전략을 먼저 약속하는 Stackelberg 문제를 풀어라.
-- 7절에서 반복 게임의 장기 유인을 계산하라.
-- 8절에서 상대 풀을 늘리며 전략을 개선하라.
-- 9절에서 다인 협력과 분배 문제를 다뤄라.
-- 10절의 검산으로 보고할 주장을 고정하라.
+- Use Section 1 to identify the result you need.
+- Use Section 2 to certify the value of a two-player zero-sum game.
+- Use Section 3 to check a general-sum Nash equilibrium and its approximation error.
+- Use Section 4 to check credible responses in sequential games.
+- Use Section 5 to distinguish CE and CCE and understand what learning guarantees.
+- Use Section 6 for Stackelberg problems in which one player commits first.
+- Use Section 7 to compute long-term incentives in repeated games.
+- Use Section 8 to improve strategies by expanding the opponent pool.
+- Use Section 9 for multiplayer cooperation and allocation problems.
+- Use the checks in Section 10 to determine what claims to report.
 
-## 1. “좋은 전략”의 뜻부터 선택하라
+## 1. Define what a good strategy means
 
-| 질문 | 계산할 대상 | 출력할 증거 |
+| Question | What to compute | Evidence to provide |
 |---|---|---|
-| 가장 불리한 상대에게 몇 점을 보장하나 | 2인 제로섬의 최대최소값 | 내 하한 전략과 상대의 상한 전략 |
-| 아무도 혼자 바꿔 이득을 볼 수 없나 | 내시균형 | 모든 일방 이탈의 이득 |
-| 어느 상황에서도 후속 행동이 합리적인가 | 부분게임 완전균형 | 도달하지 않는 부분게임까지의 대응 |
-| 공개된 분포로 행동을 추천해도 따르나 | 상관균형 CE 또는 CCE | 추천 전·후의 이탈 제약 |
-| 내가 분포를 먼저 약속하고 상대가 반응하나 | Stackelberg 해 | 상대의 최적 대응과 동점 규칙 |
-| 여러 사람이 합쳐 만든 이익을 나누나 | 코어, Shapley 값 등 | 연합 가치와 분배 조건 |
-| 특정 상대 봇에게 얼마나 이기나 | 그 상대에 대한 최적 대응·실측 | 상대 버전과 평가 범위 |
+| What payoff can I guarantee against the worst opponent? | The maximin value of a two-player zero-sum game | My lower-bound strategy and the opponent's upper-bound strategy |
+| Can anyone profit by deviating unilaterally? | Nash equilibrium | The gain from every unilateral deviation |
+| Is the continuation rational in every situation? | Subgame-perfect equilibrium | Responses in all subgames, including those off the equilibrium path |
+| Will players follow recommendations drawn from a public distribution? | Correlated equilibrium (CE) or coarse correlated equilibrium (CCE) | Deviation constraints before or after receiving the recommendation, as applicable |
+| Do I commit to a distribution first and let the opponent respond? | A Stackelberg solution | The opponent's best response and the tie-breaking rule |
+| How do several people divide their joint gains? | The core, Shapley value, or another solution concept | Coalition values and allocation constraints |
+| How well do I do against a particular bot? | A best response to that opponent or measured performance | The opponent version and evaluation scope |
 
-보상이 표로 주어졌으면 각 사람의 점수 표를 따로 써라. 한 사람의 2점이 다른 사람의 2점과 같은 단위일 필요는 없다. 혼합전략은 기대효용을 비교하므로 순위만 주어진 경우 임의로 1·2·3점을 붙이지 마라.
+When payoffs come as tables, write each player's table separately. Two points for one player can represent a different unit from two points for another. Mixed strategies compare expected utility. If given only a ranking, obtain a justified utility scale before doing arithmetic with it.
 
-게임의 모든 행동과 제약을 확인하라. 전략이 한 수인지, 가능한 모든 이력의 행동 계획인지 구별하라. 행동을 일부만 모아 풀면 그 제한된 집합에서의 해다.
+Check every action and constraint in the game. A strategy can be a single move or a plan covering all possible histories. Solving with a subset of the available actions gives a solution for that restricted set.
 
-## 2. 2인 제로섬은 상하한을 맞춰라
+## 2. Match lower and upper bounds in two-player zero-sum games
 
-Aᵢⱼ를 행 플레이어의 보상으로 두어라. 상대는 이를 최소화한다. 두 보상의 합이 항상 같은 상수 K이면 행의 보상 하나로 다룰 수 있다. 단순히 평균 합이 비슷하다는 이유로 상수합이라고 가정하지 마라.
+Let Aᵢⱼ be the row player's payoff, which the opponent minimizes. If the payoffs always sum to the same constant K, the row player's payoff alone suffices. Verify that the sum is constant at every entry. Similar average totals are insufficient.
 
-1. 각 행의 최솟값을 구한 뒤 그중 최댓값 L을 구하라.
-2. 각 열의 최댓값을 구한 뒤 그중 최솟값 U를 구하라.
-3. L=U이면 해당 행과 열이 순수전략으로 최적이다. L<U이면 무작위 행동이 허용되는지 확인하라.
-4. 허용되면 확률 pᵢ≥0, Σpᵢ=1과 값 v를 변수로 두고 모든 열 j에 대해 ΣᵢpᵢAᵢⱼ≥v를 만족하며 v를 최대화하라.
-5. 열 플레이어도 확률 qⱼ≥0, Σqⱼ=1로 모든 행 i에 대해 ΣⱼAᵢⱼqⱼ≤w를 만족하며 w를 최소화하라.
+1. Find the minimum of each row, then take their maximum L.
+2. Find the maximum of each column, then take their minimum U.
+3. If L=U, the corresponding row and column are optimal pure strategies. If L<U, check whether the players may randomize.
+4. If randomization is permitted, use variables pᵢ≥0, Σpᵢ=1, and a value v. Maximize v subject to ΣᵢpᵢAᵢⱼ≥v for every column j.
+5. For the column player, use probabilities qⱼ≥0, Σqⱼ=1. Minimize w subject to ΣⱼAᵢⱼqⱼ≤w for every row i.
 
-**손계산 예제**로 A=[[2,−1],[−3,4]]를 써라. 첫 행을 고를 확률을 p라 하면 두 열에 대한 보상은 5p−3과 4−5p다. 둘을 같게 맞추면 p=7/10, 보장값은 1/2이다. 첫 열을 고를 확률 q=1/2이면 어느 행도 1/2를 넘지 못한다.
+**Work through an example by hand** using A=[[2,−1],[−3,4]]. If p is the probability of choosing the first row, the payoffs against the two columns are 5p−3 and 4−5p. Equating the two gives p=7/10 and a guaranteed payoff of 1/2. If the column player chooses the first column with probability q=1/2, neither row earns more than 1/2.
 
-[실행 도구](tools.md)의 matrix 모드에 p=(7/10,3/10), q=(1/2,1/2)를 넣어라. 확률의 합과 비음수 조건, **모든** 원래 행·열에 대한 부등식을 확인하라. 표 일부를 지웠다면 마지막 검증은 원래 표로 하라.
+Enter p=(7/10,3/10) and q=(1/2,1/2) in matrix mode from [Verification tools](tools.md). Check that the probabilities sum to 1, that they are nonnegative, and that the inequalities hold for **every original row and column**. If rows or columns were removed, verify the final result against the original table.
 
-내 정책의 최저 기대 보상은 `L=minⱼ(pᵀA)ⱼ`, 상대 정책의 최고 허용 보상은 `U=maxᵢ(Aq)ᵢ`이다. L≤게임 가치≤U이고 L=U이면 정확히 최적이다. L과 U의 차이가 남으면 그 간격을 기록하라. 특정 p,q가 만났을 때의 pᵀAq 하나만으로 최적성을 말하지 마라.
+The worst expected payoff under your policy is `L=minⱼ(pᵀA)ⱼ`, and the largest payoff allowed by the opponent's policy is `U=maxᵢ(Aq)ᵢ`. The game value lies between L and U inclusive. If L=U, the strategies are exactly optimal. If a gap remains, record it. The payoff pᵀAq when a single pair of policies meets is insufficient to establish optimality.
 
-분수 입력이면 후보 확률을 분수로 검산하라. 실수 입력은 모델의 측정 정밀도와 수치 오차를 분리하라. 확률을 소수 몇 자리로 출력했다면 출력한 값으로 보장값을 다시 계산하라.
+For rational inputs, verify the candidate probabilities in exact fractions. For real-valued inputs, distinguish the measurement precision of the model from numerical error. If you report probabilities rounded to a few decimal places, recalculate the guaranteed payoffs from the output values.
 
-**상대를 본 뒤 고르는 문제**를 동시에 고르는 문제와 구별하라. [[1,−1],[−1,1]]에서 동시 혼합의 가치는 0이다. 상대가 내 실제 행을 보고 열을 고르면 항상 −1을 줄 수 있다. 내 분포를 안다는 것과 이번 난수 결과까지 안다는 것도 다르다.
+**Check whether moves are simultaneous or an opponent can respond after observing a move.** For [[1,−1],[−1,1]], simultaneous mixed play has value 0. An opponent who observes the actual row before choosing a column can always impose a payoff of −1. Knowing the distribution and seeing this particular random draw also give the opponent different information.
 
-## 3. 일반합은 각자의 이탈을 검사하라
+## 3. Check every player's deviation in general-sum games
 
-행의 보상 A, 열의 보상 B를 사용하라. 후보 분포 p,q를 얻으면 다음 순서로 검사하라.
+Use A for row payoffs and B for column payoffs. Given candidate distributions p,q, check them as follows.
 
-1. 현재 기대 보상을 u=pᵀAq, w=pᵀBq로 계산하라.
-2. 행이 혼자 i로 바꿀 때 얻는 `(Aq)ᵢ`를 모든 i에서 계산하라.
-3. 열이 혼자 j로 바꿀 때 얻는 `(pᵀB)ⱼ`를 모든 j에서 계산하라.
-4. 최대 이득 Δ행=maxᵢ(Aq)ᵢ−u, Δ열=maxⱼ(pᵀB)ⱼ−w를 구하라. 둘 다 0이면 내시균형이다.
-5. 양의 확률을 준 행동들은 현재 사람의 최고 보상과 같아야 한다. 확률 0인 행동도 그보다 더 좋지 않아야 한다.
+1. Compute the current expected payoffs u=pᵀAq and w=pᵀBq.
+2. For every row i, compute `(Aq)ᵢ`, the row player's payoff from switching unilaterally to i.
+3. For every column j, compute `(pᵀB)ⱼ`, the column player's payoff from switching unilaterally to j.
+4. Compute the maximum gains Δ_row=maxᵢ(Aq)ᵢ−u and Δ_column=maxⱼ(pᵀB)ⱼ−w. The profile is a Nash equilibrium if both are 0.
+5. Every action played with positive probability must earn the player's best available payoff. Each zero-probability action must earn at most that payoff.
 
-상대 분포를 고정하면 내 혼합의 보상은 순수 행동 보상의 가중평균이다. 그러므로 순수 행동을 모두 검사하면 임의의 혼합으로 바꾸는 이탈까지 검사한 셈이다. 세 명 이상도 나머지 사람들의 **독립적인** 혼합을 고정한 뒤 각자의 모든 순수 행동을 검사하라.
+With the opponent's distribution fixed, the payoff from your mixed strategy is a weighted average of the pure-action payoffs. Checking all pure actions therefore also checks deviations to arbitrary mixtures. With three or more players, fix all other players' **independent** mixtures and check each of the current player's pure actions.
 
-Lean에서는 [게임이론 예제](lean-games.md)의 `OptSkill.nash_iff_pure`로 이 가중평균 논증을 적용하라. `ExistsNashEq G`만으로는 지정한 분포의 이탈 이득을 알 수 없다. 원문의 게임과 같은 전략·보상·관측 조건인지 먼저 확인하라.
+In Lean, apply this weighted-average argument with `OptSkill.nash_iff_pure` from the [game theory example](lean-games.md). The theorem `ExistsNashEq G` establishes existence. Checking deviations for a specified distribution requires a separate argument. First verify that the strategies, payoffs, and observations agree with the original game.
 
-**2×2 혼합 후보를 찾을 때** p와 q를 모두 반반으로 놓지 마라. q를 써서 행의 두 행동 보상을 같게, p를 써서 열의 두 행동 보상을 같게 만들어라. 해가 [0,1] 안에 있는지 확인하고 순수균형도 검사하라.
+**To find a mixed candidate in a 2×2 game,** solve for q by making the row player indifferent between the two actions, and solve for p by making the column player indifferent. Verify that the solution lies in [0,1] and check for pure equilibria too. A 50/50 split requires its own justification.
 
-**지원집합을 열거한다면** 양의 확률을 주는 행동 집합을 고르고 그 안의 보상을 같게 만드는 식을 풀어라. 집합 밖의 행동까지 이탈 부등식을 검사하라. 퇴화한 게임에서는 양쪽 지원집합 크기가 다르거나 균형이 연속적으로 많을 수 있다. 크기가 같은 지원집합만 검사하고 전부 찾았다고 말하지 마라.
+**When enumerating supports,** choose the actions with positive probability and solve the equations that equalize their payoffs. Check the deviation inequalities for actions outside the support too. In degenerate games, the players can have supports of different sizes or a continuum of equilibria. Cover supports of different sizes before claiming a complete enumeration.
 
-[PyGambit 알고리즘 설명](https://gambitproject.readthedocs.io/en/stable/algorithms.html)을 확인하라. enummixed는 균형 집합의 극점들을 다루고, Lemke–Howson 계열의 한 경로는 모든 균형 열거를 보장하지 않는다. “균형 하나”, “모든 극점”, “균형 전체 집합”을 구분하라.
+Consult the [PyGambit algorithm documentation](https://gambitproject.readthedocs.io/en/stable/algorithms.html). The `enummixed` tool handles extreme points of the equilibrium set. A single Lemke–Howson path comes with no guarantee of enumerating all equilibria. Specify whether the result is one equilibrium, all extreme points, or the entire equilibrium set.
 
-**ε-내시균형**이라고 쓸 때는 각 사람의 이탈 이득이 ε 이하인지 확인하라. 이득의 합을 쓰는 NashConv와 각자 최대를 쓰는 기준을 명시하라. 보상 스케일을 100배 하면 절대 오차도 100배가 된다. ε=10⁻⁶ 같은 숫자만으로 의미를 판단하지 마라.
+**For an ε-Nash equilibrium,** check that each player's maximum deviation gain is at most ε. State whether the criterion is NashConv, which sums the gains, or the maximum over players. Multiplying payoffs by 100 also multiplies the absolute error by 100. Interpret a value such as ε=10⁻⁶ in its payoff units.
 
-**사회 전체 점수와의 차이**도 확인하라. 죄수의 딜레마가 (C,C)=(3,3), (D,C)=(5,0), (C,D)=(0,5), (D,D)=(1,1)이면 내시균형은 (D,D)다. 총점 6인 (C,C)는 각자가 혼자 D로 바꿀 유인이 있다. 총점이 큰 답을 균형이라고 부르지 마라.
+**Check total welfare separately.** With prisoner's dilemma payoffs (C,C)=(3,3), (D,C)=(5,0), (C,D)=(0,5), and (D,D)=(1,1), the Nash equilibrium is (D,D). The total payoff at (C,C) is 6, and each player has an incentive to switch unilaterally to D. A claim of equilibrium requires the deviation check even when total welfare is high.
 
-### 행동을 제거할 때
+### Eliminating actions
 
-다른 행동이 상대의 모든 행동 조합에서 항상 더 좋으면 엄격하게 지배된다. 이 행동은 내시균형에서 양의 확률을 받을 수 없다. 여러 행동의 혼합이 한 행동을 지배하는지도 LP로 확인할 수 있다.
+An action is strictly dominated if another action always does better against every combination of opponents' actions. A strictly dominated action receives zero probability in every Nash equilibrium. An LP can also test whether a mixture of several actions dominates a single action.
 
-모든 상대 행동에 대해 약하게 낫고 일부에서만 더 좋은 **약한 지배**를 반복 삭제하면 균형을 잃거나 삭제 순서에 따라 결과가 달라질 수 있다. 원래 게임의 모든 균형이 필요하면 이를 함부로 제거하지 마라. 제거 이유와 원래 행동으로 복원한 후보의 이탈 검사를 남겨라.
+A **weakly dominating** action earns at least as much against all opponent actions and strictly more against some. Iterated deletion of weakly dominated actions can remove equilibria or produce order-dependent results. Retain these actions when completeness in the original game matters, unless the deletion is justified. Record why actions were removed and check deviations after lifting the candidate to the original action sets.
 
-## 4. 순차 게임과 도달하지 않는 상황
+## 4. Sequential games and off-path situations
 
-유한한 완전정보 트리는 끝에서부터 각자 자기 보상을 최대로 만드는 행동을 선택할 수 있다. 그 사람에게 동점인 두 자식은 앞서 움직이는 사람에게 다른 보상을 줄 수 있으니, 하나를 골랐다는 사실만으로 모든 균형을 찾았다고 말하지 마라.
+For a finite perfect-information tree, work backward from the terminal nodes and choose actions that maximize the current player's payoff. Two children that tie for one player can give different payoffs to an earlier player. Choosing one tied action can leave other equilibria unreported.
 
-부분게임 완전균형은 실제로 도달하는 경로뿐 아니라 **모든 부분게임**에서 균형이어야 한다. 상대가 손해를 보면서까지 보복하겠다는 약속은 그 상황에서 실행할 유인이 있는지 확인하라.
+A subgame-perfect equilibrium requires equilibrium play in **every subgame**, including those off the path of play. If a player threatens costly retaliation, check whether following through is in that player's interest when the situation arises.
 
-숨은 정보의 정보집합을 중간에서 자르면 원래 사람이 구분하지 못하는 상태를 알아버릴 수 있다. 전체 정보집합을 포함하는 올바른 부분게임인지 확인하라. 순차균형·완전베이즈균형이 요구되면 도달하지 않는 정보집합의 믿음과 합리성 조건도 따로 명시하라. 단순 후진귀납만으로 그 조건을 모두 만족했다고 주장하지 마라.
+Cutting through an information set can reveal distinctions that a player cannot observe. Check that any proposed subgame contains whole information sets. If a sequential equilibrium or perfect Bayesian equilibrium is required, state the beliefs and rationality conditions at off-path information sets. Basic backward induction alone leaves those conditions unchecked.
 
-## 5. 추천을 받는 CE와 CCE
+## 5. CE and CCE with recommendations
 
-내시 혼합은 각자가 독립적으로 난수를 뽑는다. CE와 CCE는 공동 분포 μ(a₁,…,aₙ)에서 각자의 행동을 추천할 수 있다. 이 추천 장치가 실제 규칙에서 허용되는지 확인하라.
+In a mixed Nash equilibrium, the players randomize independently. In CE and CCE, their actions can be recommended from a joint distribution μ(a₁,…,aₙ). Check that the rules permit this recommendation device.
 
-**상관균형 CE**는 자기 추천을 본 뒤에도 다른 수로 바꿀 이익이 없는 조건이다. 플레이어 i의 모든 추천 aᵢ와 대체 행동 bᵢ에 대해 다음을 검사하라.
+A **correlated equilibrium (CE)** requires that switching to another action after seeing one's own recommendation gives no gain. For player i, check the following for every recommended action aᵢ and alternative bᵢ.
 
 `Σₐ₋ᵢ μ(aᵢ,a₋ᵢ)[uᵢ(aᵢ,a₋ᵢ)−uᵢ(bᵢ,a₋ᵢ)] ≥ 0`
 
-이 식에는 추천 aᵢ의 확률을 이미 곱해 두었다. 확률이 0인 추천은 0≥0이 된다. 양수인 추천만 조건부 확률로 나눠 해석해도 같다.
+This inequality already includes the probability of recommendation aᵢ as a factor. For a recommendation with probability 0, it reduces to 0≥0. For a positive-probability recommendation, the equivalent conditional form follows by division.
 
-**거친 상관균형 CCE**는 추천을 보기 전에 항상 같은 행동 bᵢ로 바꾸겠다고 정해도 이익이 없는 조건이다. 모든 i,bᵢ에 대해 다음을 검사하라.
+A **coarse correlated equilibrium (CCE)** requires that committing to a fixed action bᵢ before seeing the recommendation gives no gain. Check the following for every i,bᵢ.
 
 `Σₐ μ(a)[uᵢ(a)−uᵢ(bᵢ,a₋ᵢ)] ≥ 0`
 
-두 조건은 명시적으로 주어진 유한 게임에서 μ에 대한 선형 부등식이다. μ≥0, Σμ=1을 더해 LP로 풀어라. 추가로 총점 최대나 특정 사람의 최저 보상 최대 같은 목표를 넣을 수 있다. 이 목표가 원문에서 허용됐는지 먼저 확인하라.
+For an explicitly specified finite game, both sets of conditions are linear inequalities in μ. Add μ≥0 and Σμ=1 and solve an LP. If the original task permits it, add an objective such as maximizing total payoff or maximizing a specified player's minimum payoff.
 
-**작은 예제**로 (A,A)에서 (2,1), (B,B)에서 (1,2), 나머지에서 (0,0)을 받는 게임을 보라. 두 같은 행동 조합을 반반 추천하면 각자 1.5점을 받는 CE다. 자기 추천을 어기면 0점이 된다.
+**For a small example,** suppose (A,A) pays (2,1), (B,B) pays (1,2), and the other profiles pay (0,0). Recommending the two matched action profiles with equal probability gives a CE in which each player earns 1.5. Deviating from a recommendation yields 0.
 
-각자의 주변 분포가 반반이니 독립적으로 반반 뽑게 바꾸면 각자 0.75점이 된다. 행은 A로 고정해 1점, 열은 B로 고정해 1점을 얻을 수 있으므로 그 독립 분포는 내시균형이 아니다. 공동 분포를 주변 분포들의 곱으로 바꾸면 상관관계를 잃는다.
+Each marginal distribution is 50/50. Sampling independently from those marginals gives each player 0.75. The row player can earn 1 by committing to A, and the column player can earn 1 by committing to B, so that independent profile fails the Nash deviation check. Replacing a joint distribution with a product of marginals discards the correlation.
 
-**학습 결과를 해석하라.** 일반합에서 모두의 외부 후회가 작아지면 시간에 따른 공동 행동 분포가 CCE에 가까워진다. 행동별 교체를 허용하는 내부·교환 후회는 CE와 연결된다. 일반합에서 마지막 전략이나 각자 평균 전략의 독립 곱이 내시균형으로 수렴한다고 단정하지 마라. [MIT의 학습과 균형 강의](https://www.mit.edu/~6.7980/learning_intro.html)와 [Hart–Mas-Colell 원논문](https://math.huji.ac.il/~hart/papers/adapt.pdf)을 참고하라.
+**Interpret learning results according to their guarantees.** In a general-sum game, low external regret for every player makes the empirical joint distribution of play close to a CCE. Internal or swap regret, which allows action-dependent substitutions, is linked to CE. Claims about the last strategy profile or convergence of the independent product of average strategies to Nash equilibrium need separate evidence. See the [MIT lectures on learning and equilibrium](https://www.mit.edu/~6.7980/learning_intro.html) and the [original Hart and Mas-Colell paper](https://math.huji.ac.il/~hart/papers/adapt.pdf).
 
-## 6. 내가 먼저 분포를 약속하는 경우
+## 6. Committing to a distribution first
 
-Stackelberg 문제에서는 지도자의 약속을 추종자가 본 뒤 자기 보상을 최대로 만드는 대응을 고른다. 약속한 **분포**를 보는지 이번에 실제 뽑힌 행동까지 보는지 먼저 구별하라. 약속을 바꿀 수 없다는 장치나 규칙도 확인하라.
+In a Stackelberg problem, the follower observes the leader's commitment and chooses a response maximizing the follower's own payoff. Specify whether the follower sees the committed **distribution** or also the action drawn from it this time. Check what rule or mechanism makes the commitment binding.
 
-1. 지도자의 분포 p를 변수로 두어라.
-2. 추종자의 후보 최적 행동 j를 하나 고르라.
-3. j의 기대 보상이 다른 모든 행동 이상이라는 선형 부등식을 넣어라.
-4. 그 조건에서 지도자의 보상을 최대화하라. 모든 후보 j를 비교하라.
-5. 동점에서 지도자에게 유리하게 고르는 strong/optimistic 가정인지, 불리하게 고르는 weak/pessimistic 가정인지 확인하라. 불리한 동점에서는 위 후보 하나만 선택하는 방법으로 충분하지 않다.
+1. Use the leader's distribution p as a variable.
+2. Choose one candidate best response j for the follower.
+3. Add linear inequalities requiring j's expected payoff to be at least as high as that of every other follower action.
+4. Maximize the leader's payoff under those constraints. Compare the result over every candidate j.
+5. Check whether ties are resolved in the leader's favor (strong or optimistic) or against the leader (weak or pessimistic). Adverse ties require checking the other tied responses in addition to the chosen candidate.
 
-**최댓값이 없을 수 있는 예제**를 직접 확인하라. 지도자의 행동 A,B와 추종자의 L,R에서 보상 쌍은 (A,L)=(0,1), (A,R)=(0,0), (B,L)=(1,0), (B,R)=(0,1)이다. 지도자가 A를 고를 확률을 p라 두어라.
+**Check an example where a maximum may fail to exist.** The leader chooses A or B and the follower chooses L or R. The payoff pairs are (A,L)=(0,1), (A,R)=(0,0), (B,L)=(1,0), and (B,R)=(0,1). Let p be the probability that the leader chooses A.
 
-- 추종자는 L에서 p, R에서 1−p를 얻는다. p>1/2이면 L, p<1/2이면 R이 유일한 최적 대응이다.
-- 지도자는 L에서 1−p, R에서 0을 얻는다.
-- 유리한 동점이면 p=1/2에서 L을 받아 1/2를 달성한다.
-- 불리한 동점이면 p=1/2에서 R을 받아 0이다. p를 1/2보다 조금 크게 잡으면 1/2에 가깝게 벌지만 정확히 1/2를 달성하지 못한다. 이때 상한과 달성 가능한 최대를 구별하라.
+- The follower earns p from L and 1−p from R. L is the unique best response for p>1/2, and R is the unique best response for p<1/2.
+- The leader earns 1−p against L and 0 against R.
+- Under favorable tie-breaking, the leader gets L at p=1/2 and attains 1/2.
+- Under adverse tie-breaking, the leader gets R at p=1/2 and earns 0. By choosing p slightly larger than 1/2 the leader can get arbitrarily close to 1/2. The supremum is 1/2 and it is unattained.
 
-[원논문 Leadership games with convex strategy sets](https://www.sciencedirect.com/science/article/pii/S0899825609002322)의 모형과 대응 개념을 확인하라. 관측 오류·제한된 합리성·여러 추종자가 있으면 각각 다른 가정이 추가된다.
+Check the model and response concept in the original paper [Leadership games with convex strategy sets](https://www.sciencedirect.com/science/article/pii/S0899825609002322). Observation errors, bounded rationality, and multiple followers each bring additional assumptions.
 
-## 7. 여러 번 만나는 상대의 유인
+## 7. Incentives against a recurring opponent
 
-반복 횟수, 다음 판을 계속할 확률 또는 할인율 δ, 공개되는 과거 행동, 보상 합산법을 적어라. 같은 상태로 돌아오는 확률게임과 같은 일회 게임을 반복하는 모형도 구별하라.
+Specify the number of rounds, the continuation probability or discount factor δ, the past actions that become public, and the payoff aggregation rule. Distinguish a stochastic game that can return to a state from a model that repeats the same stage game.
 
-앞의 죄수의 딜레마를 무한히 반복하고 모든 행동을 정확히 본다고 하자. 협력하다가 한 번 배신을 보면 이후 영원히 D를 내는 grim trigger를 검사하라.
+Suppose the prisoner's dilemma above is repeated indefinitely and all actions are observed accurately. Check a grim trigger strategy that cooperates until a defection is observed, then plays D forever.
 
-- 계속 협력하면 `3/(1−δ)`를 얻는다.
-- 지금만 배신하고 이후 벌을 받으면 `5+δ/(1−δ)`를 얻는다.
-- 협력이 합리적이려면 `3/(1−δ) ≥ 5+δ/(1−δ)`여야 하므로 δ≥1/2이다.
-- 벌을 주는 단계의 (D,D)는 일회 게임의 내시균형이다. 그래서 이미 배신이 일어난 뒤에도 벌을 계속할 유인이 있다.
+- Continued cooperation earns `3/(1−δ)`.
+- Defecting just now and then receiving punishment earns `5+δ/(1−δ)`.
+- Cooperation is rational if `3/(1−δ) ≥ 5+δ/(1−δ)`, so δ≥1/2.
+- In the punishment phase, (D,D) is a Nash equilibrium of the stage game. The players therefore still have an incentive to carry out the punishment after a defection.
 
-유한한 횟수가 알려져 있고 각 단계 게임의 내시균형이 유일하면 마지막 판부터의 논리를 확인하라. 위 게임에서는 끝 판에 D를 고르게 되어 앞 단계까지 협력 유인이 무너진다. 여러 단계균형이나 별도 보상이 있는 게임에 이 결론을 그대로 확장하지 마라.
+If the finite number of rounds is known and the stage game has a unique Nash equilibrium, check the backward argument from the last round. In the example above, D is chosen in the final round and the incentive to cooperate unravels in earlier rounds. Games with multiple stage equilibria or additional rewards need their own analysis.
 
-관측 잡음이 있으면 실수 한 번을 배신으로 판정해 영구 보복할 수 있다. 유한 상태 정책으로 협력·경고·처벌 모드를 정의하고 전이확률로 기대 가치를 다시 구하라. 장기 대전 점수가 높다는 사실만으로 모든 이력에서의 균형이 증명되지는 않는다.
+With noisy observations, a single mistake can be mistaken for defection and trigger permanent retaliation. Define cooperation, warning, and punishment modes in a finite-state policy, and recompute the expected values using transition probabilities. A high long-run tournament score alone leaves the equilibrium conditions at individual histories unverified.
 
-## 8. 전략 풀과 최적 대응을 반복해 늘리기
+## 8. Expand the strategy pool with repeated best responses
 
-전략 전체가 너무 크면 작은 집합으로 시작하는 double oracle 또는 PSRO를 검토하라. 알고리즘이 생성하는 게임과 실제 원래 게임을 계속 구별하라.
+If the strategy space is too large, consider double oracle or policy-space response oracles (PSRO), starting with a small set. Track the restricted game built by the algorithm and the original game separately.
 
-아래의 하나의 게임 가치와 상하한을 맞추는 종료 조건은 2인 제로섬·상수합에 적용하라. 일반합이나 다인 PSRO에서는 각 사람의 원래 게임 내 최대 이탈 이득을 따로 확인하라. 실측 보상표에 추정 오차가 있으면 그 오차까지 포함한 경계를 구하라.
+Use the stopping condition below, matching upper and lower bounds on a single game value, for two-player zero-sum or constant-sum games. In general-sum or multiplayer PSRO, check each player's maximum deviation gain in the original game separately. If the measured payoff table has estimation error, include it in the bounds.
 
-1. 양쪽의 몇 가지 전략을 고정하고 교차 대전으로 보상 표를 만들어라.
-2. 그 표의 균형 또는 요구한 메타 전략을 구하라. 평균 승률이 높은 단일 봇만 고르면 순환적 강약 관계를 잃을 수 있다.
-3. 원래 게임에서 각 혼합에 대한 새 최적 대응을 탐색하라. 발견하면 풀에 추가하고 다시 표를 풀어라.
-4. 정확한 최적 대응을 구할 수 있으면 원래 게임에서 내 보장 하한과 상대가 허용하는 상한을 계산하라. 두 값이 만나면 종료할 수 있다.
-5. 대응이 근사이면 찾은 이득은 공격이 존재한다는 증거다. 이득을 못 찾았다는 사실은 모든 공격이 없다는 증명이 아니다. 별도 상한이 없으면 풀 안의 간격과 실험 성적만 보고하라.
+1. Fix several strategies for each player and cross-play them to build a payoff table.
+2. Find the equilibrium or the requested meta-strategy for that table. Picking only the bot with the highest average win rate can hide cyclic matchups.
+3. Search the original game for a new best response to each mixture. When found, add it to the pool and solve the expanded game.
+4. If exact best responses are available, compute your guaranteed lower bound and the upper bound allowed by the opponent in the original game. Stop when the bounds meet.
+5. If the response search is approximate, a gain demonstrates that a profitable deviation exists. Failing to find a gain leaves other deviations unresolved. Without an independent upper bound, report the gap in the restricted pool and the experimental results.
 
-앞뒤 맞히기의 표 [[1,−1],[−1,1]]에서 양쪽 모두 첫 행동만 남기면 제한 게임의 가치는 1이다. 원래 게임에서 두 번째 열을 추가하면 행의 고정 전략을 −1로 공격할 수 있다. 풀 내부의 간격 0을 원래 게임의 정확한 균형으로 읽지 마라.
+In a matching pennies game with matrix [[1,−1],[−1,1]], keeping just the first action for each player gives the restricted game value 1. In the original game, the column player can add the second column and reduce the fixed row strategy's payoff to −1. A zero gap in the restricted pool only certifies its equilibrium.
 
-## 9. 세 명 이상과 협력·분배
+## 9. Cooperation and allocation among three or more players
 
-세 명 이상이면 다른 모두의 합을 적으로 보는 제로섬 모델이 원문과 맞는지 확인하라. 각자 자기 보상을 원하는 일반합과 명시적으로 협력하는 팀은 다르다. 팀원끼리 정보를 공유하거나 난수를 미리 맞출 수 있는지도 써라.
+With at least three players, check whether a zero-sum model with the rest of the players acting together as opponents fits the problem. Players who each pursue their own payoffs and players who explicitly cooperate as a team have different incentives. Specify whether teammates can share information or coordinate their random choices ahead of time.
 
-연합 S가 스스로 얻을 수 있는 이익 v(S)가 주어지고 이익을 자유롭게 이전할 수 있으면 협력 게임을 검토하라. v(빈 집합)=0, 전체 사람 집합 N을 먼저 정하라.
+Consider a cooperative game if coalition S can obtain a specified gain v(S) on its own, and utility can be freely transferred. Set v(∅)=0 and identify the set N of all players.
 
-**코어**를 구할 때는 분배 x의 전체 합이 v(N)이고 모든 연합 S에 대해 Σᵢ∈S xᵢ≥v(S)인지 검사하라. 이렇게 해야 어떤 연합도 따로 나가 더 많이 얻지 못한다. 모두에게 같은 금액을 주는 것이 이 조건을 자동으로 만족하지 않는다.
+**To compute the core,** check that allocation x sums to v(N) and that Σᵢ∈S xᵢ≥v(S) holds for every coalition S. Then no coalition can earn more by breaking away. An equal split still needs to pass these constraints.
 
-세 명의 한 사람 연합 가치는 0, 두 사람 연합 가치는 1, 전체 가치는 1이라면 코어가 없다. 두 사람 조건 셋을 더하면 전체 분배의 두 배가 3 이상이어야 하는데 전체 합은 1이라 2밖에 되지 않는다. 실패가 계산 오류인지, 실제로 해가 없는지 구분하라.
+For three players, suppose singleton coalitions are worth 0, each pair is worth 1, and the grand coalition is worth 1. The core is empty. Summing the three pair constraints requires twice the total allocation to be at least 3. The total allocation is 1, so twice that is only 2. Distinguish genuine infeasibility from a computational error.
 
-**Shapley 값**은 사람들의 모든 입장 순서를 생각하고 각자가 들어올 때 늘리는 이익을 평균한다. 정확한 계산은 `Σₛ⊆N\{i} |S|!(n−|S|−1)!/n! · [v(S∪{i})−v(S)]`를 사용한다. 작은 n은 부분집합으로 계산하고 큰 n에서 순열을 표본으로 뽑으면 추정 오차를 보고하라.
+The **Shapley value** averages each player's marginal gain from joining over all orders in which players can join. Use `Σₛ⊆N\{i} |S|!(n−|S|−1)!/n! · [v(S∪{i})−v(S)]` for an exact calculation. For small n, sum over subsets. For large n, report estimation error if using sampled permutations.
 
-[Shapley 원논문](https://www.rand.org/pubs/papers/P295.html)의 특성함수와 효용 이전 가정을 확인하라.
+Check the assumptions about the characteristic function and transferable utility in [Shapley's original paper](https://www.rand.org/pubs/papers/P295.html).
 
-두 사람에서 v({1})=2, v({2})=1, v({1,2})=5이면 첫 사람의 한계기여는 입장 순서에 따라 2 또는 4라서 평균 3이다. 둘째는 1 또는 3이라서 2다. 이 분배는 전체 합 5를 만족하지만 다른 게임에서도 항상 코어에 들어간다고 보장하지 마라. 공정성 기준과 이탈 안정성은 별도로 검사하라.
+For two players with v({1})=2, v({2})=1, and v({1,2})=5, the first player's marginal contribution is 2 or 4 depending on joining order, averaging 3. The second player's is 1 or 3, averaging 2. The allocation sums to 5. In another game, test core membership separately. Check fairness and stability against deviations independently.
 
-돈이나 점수를 이전할 수 없으면 위 연합 가치 한 숫자로 충분하지 않을 수 있다. 거래·경매·기제설계가 필요하면 참여 유인, 진실 보고 유인, 예산, 개인 합리성의 조건을 원문에 맞게 별도로 세워라.
+If money or points cannot be transferred, a single coalition value can be insufficient. When bargaining, auctions, or mechanism design are involved, formulate participation, truthful reporting, budget, and individual rationality conditions to fit the problem.
 
-## 10. 마지막으로 확인하라
+## 10. Final checks
 
-- 정책이 실제 사용할 정보와 무작위화 권한을 지키는지 검사하라. 각자 독립 난수와 공동 추천을 혼동하지 마라.
-- 보상 계산을 원래 단위로 다시 수행하라. 최적성·이탈량·평균 승률 중 무엇을 계산했는지 밝혀라.
-- 후보를 구한 절차와 후보를 검증하는 절차를 분리하라. 균형 탐색이 끝났다는 메시지보다 원래 행동 전체에 대한 이탈 부등식을 믿어라.
-- 숫자 결과는 분수 검산 또는 허용 오차가 있는 증거로 보고하라. 소수 출력, 모델 축소, 근사 최적 대응, 알려지지 않은 상대는 보장 범위를 바꾼다.
+- Verify that the policy uses only the information and randomization allowed by the actual rules. Check whether the players randomize independently or receive joint recommendations.
+- Recompute payoffs in their original units. Make clear whether you computed optimality, deviation gain, or average win rate.
+- Separate the procedure for finding a candidate from the procedure for validating it. Use deviation inequalities over the full original action sets to verify the solver's result.
+- Report exact fraction checks or numerical evidence with a stated tolerance. Rounded outputs, model reductions, approximate best responses, and unknown opponents all affect the scope of a guarantee.

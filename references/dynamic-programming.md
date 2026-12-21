@@ -1,191 +1,191 @@
-# 동적 계획법을 설계하고 검증하라
+# Design and verify dynamic programs
 
-## 목차
+## Contents
 
-1. 상태를 정하는 여섯 질문
-2. 배열·배낭·자원 DP
-3. 순서와 구간 DP
-4. 부분집합 DP
-5. 트리 DP와 모든 뿌리 계산
-6. 폭이 작은 격자와 자릿수 DP
-7. 전이를 빠르게 만드는 조건
-8. 값과 실제 해를 함께 복원하기
-9. 작은 사례로 증명과 구현을 대조하기
+1. Six questions for defining a state
+2. Array, knapsack, and resource DP
+3. Sequence and interval DP
+4. Subset DP
+5. Tree DP and rerooting
+6. Narrow grids and digit DP
+7. Conditions for faster transitions
+8. Reconstruct both the value and the solution
+9. Compare the proof and implementation on small cases
 
-## 1. 상태를 정하는 여섯 질문
+## 1. Six questions for defining a state
 
-DP는 같은 남은 문제의 답을 다시 계산하지 않는 방법이다. 먼저 최적화 없이 모든 선택을 따라가 보고, 어떤 두 상황에서 이후의 선택이 같아지는지 찾아라.
+Dynamic programming avoids recomputing the answer to the same remaining subproblem. Start by following every choice without optimization, then find situations that leave the same choices available later.
 
-1. **무엇을 이미 처리했는가?** 앞 i개, 구간 [l,r], 방문 집합 S, v의 서브트리 등을 써라.
-2. **앞으로 필요한 과거 정보는 무엇인가?** 마지막 선택, 남은 자원, 연결 상태, 사용한 권리 등을 남겨라.
-3. **한 칸의 뜻은 무엇인가?** “앞 i개에서 정확히 w를 쓴 최고 점수”처럼 한 문장으로 정의하라.
-4. **마지막 선택은 무엇인가?** 그것을 제거했을 때 어떤 더 작은 상태가 되는지 적어라.
-5. **어떤 순서로 계산할 수 있는가?** i, 구간 길이, 집합 크기 등이 줄어드는지 보여라. 순환 의존이 생기면 상태가 빠졌거나 최단경로·고정점 문제가 아닌지 검토하라.
-6. **원하는 답은 어느 칸인가?** 정확히 W인지 W 이하 모든 칸의 최댓값인지, 한 뿌리인지 모든 종료 상태인지 써라.
+1. **What have you processed?** Examples include the first i items, an interval [l,r], a visited set S, or the subtree of v.
+2. **What information from the past do you need later?** Keep the last choice, remaining resources, connectivity, or permissions already used.
+3. **What does one entry mean?** Define it in one sentence, such as “the best score using exactly w among the first i items.”
+4. **What was the last choice?** Identify the smaller state that remains once you remove it.
+5. **In what order can you compute the entries?** Show how i, interval length, or set size decreases along dependencies. If a dependency cycle appears, check for missing state information or consider whether you have a shortest-path or fixed-point problem.
+6. **Which entry gives the answer?** Specify whether you need exactly W or the maximum over weights at most W, and whether the answer uses one root or all terminal states.
 
-같은 상태로 합칠 두 이력은 이후의 합법적 선택과 추가 점수가 같아야 한다. 그렇지 않으면 더 높은 현재 점수만 남겨도 최적해를 잃는다. 방문 집합이 같아도 마지막 도시가 다르면 다음 이동 비용이 달라지므로 마지막 도시를 저장하라.
+Two histories can share a state only if they have the same future legal choices and incremental scores. Otherwise, keeping only the higher current score can lose an optimum. Store the last city in a route because two histories with the same visited set may have different costs for the next move.
 
-출발 상태와 불가능한 상태를 구분하라. 최솟값 DP는 출발값 0, 불가능은 +∞로 시작한다. 최댓값은 불가능을 −∞로 둔다. 아직 방문하지 않았다는 표시는 정답 0과 별개로 둬라. 무한대에 비용을 더하지 마라.
+Distinguish the initial state from infeasible states. In a minimization DP, initialize the starting value to 0 and infeasible values to +∞. For maximization, initialize infeasible values to −∞. Use a separate marker for an unvisited state so a valid answer of 0 remains distinguishable. Skip infeasible states when adding costs.
 
-[MIT의 DP 설계 자료](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/6022dc36557c5e5df2ad0a77e9463855_MIT6_006S20_r15.pdf)는 상태, 점화식, 계산 순서, 출발값, 답 복원, 계산량을 함께 점검한다.
+[MIT's material on DP design](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/6022dc36557c5e5df2ad0a77e9463855_MIT6_006S20_r15.pdf) covers the state, recurrence, evaluation order, base cases, answer reconstruction, and complexity.
 
-## 2. 배열·배낭·자원 DP
+## 2. Array, knapsack, and resource DP
 
-### 0-1 배낭은 각 물건을 한 번만 써라
+### Use each item at most once in 0–1 knapsack
 
-무게 wᵢ, 가치 vᵢ인 물건을 한 번씩 선택하고 전체 무게가 W 이하라면 D[i,w]를 앞 i개에서 정확히 w를 쓴 최고 가치로 둬라. i번째를 빼는 경우 D[i−1,w]와 넣는 경우 D[i−1,w−wᵢ]+vᵢ를 비교하라.
+For items of weight wᵢ and value vᵢ that you can each select once, with total weight at most W, let D[i,w] be the maximum value using exactly weight w from the first i items. Compare skipping item i, with value D[i−1,w], and taking it, with value D[i−1,w−wᵢ]+vᵢ.
 
-배열 한 줄로 줄이면 w를 W부터 wᵢ까지 내려가며 갱신하라. 이번 물건으로 갱신한 값을 즉시 다시 읽지 않기 위해서다. 무게가 양수인 경우를 기본으로 삼고 0무게 물건은 별도로 확인하라.
+In a one-dimensional array, update weights in descending order from W to wᵢ. This keeps the current item from reading an entry it just updated. Assume positive weights by default and check zero-weight items separately.
 
-**예제**로 W=4, 물건 하나가 (무게 2, 가치 3)이다. 정확 무게 DP에서 D[0]=0만 가능하게 시작하라. 오름차순 갱신은 D[2]=3을 읽어 D[4]=6을 만들므로 물건을 두 번 쓴다. 내림차순이면 답은 3이다.
+**Example.** Let W=4 and take one item of weight 2 and value 3. In the exact-weight DP, initialize D[0]=0 as the only feasible state. An ascending update reads D[2]=3 and sets D[4]=6, using the item twice. Descending updates give the correct answer of 3.
 
-### 반복 가능성과 상한을 분리하라
+### Distinguish repeatability from the capacity limit
 
-| 규칙 | 전이 순서 | 확인할 함정 |
+| Rule | Transition order | Pitfall to check |
 |---|---|---|
-| 물건마다 한 번 | 물건 바깥, 무게 내림차순 | 갱신 전 층을 읽어야 한다 |
-| 같은 물건 무제한 | 물건 바깥, 무게 오름차순 | 0무게 양의 가치이면 값이 무한대가 될 수 있다 |
-| 물건마다 최대 c개 | 개수 직접 열거 또는 묶음 분해 | 1,2,4,…,나머지 개수 묶음을 각각 0-1로 처리한다 |
-| 여러 자원 | 자원별 좌표를 모두 둔다 | 상태 수가 각 범위의 곱이 된다 |
-| 무게가 매우 크고 가치 합이 작다 | 가치별 최소 무게 | 음의 가치와 빈 선택 허용 여부를 먼저 확인한다 |
-| 가능 여부만 필요하다 | 비트셋의 이동과 OR | 새 비트셋을 계산할 때 해당 물건을 몇 번 허용하는지 확인한다 |
+| Each item at most once | Items outermost, weights descending | Read from the preceding layer. |
+| Unlimited copies of each item | Items outermost, weights ascending | A zero-weight item with positive value can make the answer unbounded. |
+| At most c copies per item | Enumerate counts or split into bundles | Treat each bundle of size 1,2,4,… and the remainder as a 0–1 item. |
+| Multiple resources | Use a coordinate for every resource | The number of states is the product of the coordinate ranges. |
+| Very large weights and a small sum of values | Minimum weight per value | Check for negative values and whether the empty selection is allowed. |
+| Only feasibility matters | Bitset shifts and OR | Check how many copies of the item each bitset update permits. |
 
-무게와 가치가 같은 물건을 합칠 때는 개수 제한을 보존하라. 물건 수를 세는 문제에서 묶음 분해를 그대로 쓰면 같은 개수 선택이 여러 표현으로 나올 수 있다.
+Preserve count limits when grouping items of equal weight and value. For a counting problem, a bundle decomposition can give multiple representations of the same number of chosen items.
 
-### 경우의 수에서는 순서의 뜻을 정하라
+### Define what order means when counting
 
-합이 T가 되는 동전 조합 수에서 동전 종류를 바깥 반복으로 두면 종류별 개수를 센다. 금액을 바깥 반복으로 두고 마지막 동전을 고르면 순서가 다른 나열을 따로 센다. {1,2}, T=3이면 조합은 1+1+1, 1+2의 2개이고 순서 있는 나열은 여기에 2+1이 더해져 3개다.
+When counting ways to make amount T with coins, iterating over denominations in the outer loop counts choices of how many coins to take per denomination. Iterating over amounts in the outer loop and choosing the last coin counts different orders separately. With {1,2} and T=3, the two combinations are 1+1+1 and 1+2. The ordered sequences also include 2+1, for a total of three.
 
-같은 해가 두 전이로 생성되면 더하기로 세는 DP는 중복한다. 모듈러 값으로 순서를 비교하지 마라. 최댓값 비교용 값과 그 최댓값을 만드는 해의 수를 따로 저장하라.
+An additive counting DP double-counts if two transitions generate the same solution. Use the original values for comparisons because reducing them modulo a number can change their order. Store the value used to find the maximum separately from the number of solutions attaining it.
 
-## 3. 순서와 구간 DP
+## 3. Sequence and interval DP
 
-### 가중치가 있는 회의 선택
+### Weighted interval scheduling
 
-끝 시각으로 정렬하고 i번째 시작 전에 끝나는 마지막 번호 p(i)를 이분탐색으로 구하라. 앞 i개에서 얻는 최대 보상을 D[i]로 두면 D[i]=max(D[i−1], 보상[i]+D[p(i)])다. 첫 항은 i를 빼고, 둘째는 i를 넣는다.
+Sort meetings by finish time. Use binary search to find p(i), the last meeting that finishes before meeting i starts. Let D[i] be the maximum reward from the first i meetings. Then D[i]=max(D[i−1], reward[i]+D[p(i)]). The first term skips i and the second takes it.
 
-[0,2), [2,4), [0,4)에 보상 3,3,10이면 답은 10이다. 끝과 시작이 같을 때 함께 선택할 수 있는지에 따라 이분탐색 경계를 바꿔라. 시간은 O(n log n)이다.
+For [0,2), [2,4), and [0,4) with rewards 3,3,10, the answer is 10. Set the binary search boundary according to whether two meetings can share an endpoint. The running time is O(n log n).
 
-### 구간을 마지막에 둘로 나누는 문제
+### Problems with a final split into two intervals
 
-길이 1의 답부터 채워라. D[l,r]를 [l,r]을 한 덩어리로 만드는 최소 비용으로 두고 마지막 분할점 k를 l부터 r−1까지 전부 시도하라.
+Start with intervals of length 1. Let D[l,r] be the minimum cost of merging [l,r] into one block. Try every final split point k from l through r−1.
 
 ```text
 D[i,i] = 0
-길이 len을 2부터 n까지 늘린다
+increase len from 2 to n
     r = l + len - 1
-    D[l,r] = min(D[l,k] + D[k+1,r] + 합치기비용(l,r))
+    D[l,r] = min(D[l,k] + D[k+1,r] + merge_cost(l,r))
 ```
 
-이 의사코드의 합치기비용이 최종 두 덩어리의 모양에도 의존하면 그 모양을 상태에 넣어라. [3,1,4]를 이웃한 덩어리끼리 합칠 때 합친 무게만큼 비용을 내면 (3+1)+4는 4+8=12, 3+(1+4)는 5+8=13이다.
+If the merge cost in this pseudocode also depends on the shapes of the two final blocks, include those shapes in the state. To merge adjacent blocks in [3,1,4] while paying the combined weight for each merge, (3+1)+4 costs 4+8=12 and 3+(1+4) costs 5+8=13.
 
-다른 구간 전이도 마지막 행동에서 유도하라. 행렬 곱셈은 곱한 차원, 괄호는 마지막 짝과 내부·나머지, 양 끝 게임은 현재 플레이어의 순가치처럼 각 문제의 상태 의미를 다시 써라.
+Derive other interval transitions from the last action too. Restate the meaning of the state for each problem. Examples include dimensions for matrix-chain multiplication, the final matching pair and its interior and remainder for parentheses, and the current player's net value for games played from both ends.
 
-### 문자열 두 개의 앞부분을 맞추기
+### Align prefixes of two strings
 
-편집거리에서 D[i,j]는 첫 문자열의 앞 i글자를 둘째의 앞 j글자로 바꾸는 최소 비용이다. 마지막 삭제, 삽입, 일치·교체를 나누어라. 빈 문자열의 비용을 누적 초기화하라. 문자 단위와 바이트 단위를 혼동하지 마라.
+For edit distance, let D[i,j] be the minimum cost of turning the first i characters of the first string into the first j characters of the second. Consider the four possible last actions of deletion, insertion, matching, or substitution. Initialize the empty-string entries with cumulative costs. Decide whether the units are characters or bytes.
 
-연속 부분문자열과 건너뛰는 부분수열을 구분하라. LCS의 불일치에서는 한쪽을 버려 이어가지만, 최장 공통 부분문자열의 연속 길이는 불일치에서 0으로 끊긴다.
+Distinguish a contiguous substring from a subsequence that may skip positions. On a mismatch, the LCS recurrence skips an element from one string. For the longest common substring, the matching run length resets to 0.
 
-## 4. 부분집합 DP
+## 4. Subset DP
 
-n개 중 어떤 것을 이미 썼는지가 미래를 결정하면 비트마스크 S를 써라. 방문 순서까지 필요하면 D[S,v]를 S를 방문하고 v에서 끝나는 최소 비용으로 두어라. 아직 안 간 도시 u에 D[S∪{u},u]를 갱신하라.
+Use a bitmask S when future choices depend on which of n elements you have used. For a route that also depends on visit order, let D[S,v] be the minimum cost of visiting S and finishing at v. For each unvisited city u, update D[S∪{u},u].
 
-- 시작점을 고정하고 시작 비트만 켜진 상태를 0으로 둬라. 돌아와야 하면 마지막에 v→시작 비용을 더하라.
-- 일반적인 시간은 O(n²2ⁿ), 공간은 O(n2ⁿ)이다. n=25면 추가 차원이 없는 8바이트 배열도 256 MiB다.
-- 부분집합 S를 두 조각 T와 S−T로 나누면 전체 부분마스크 열거는 대개 O(3ⁿ)이다. 각 원소가 S 밖, T 안, S−T 안 중 하나이기 때문이다.
-- 순서 없는 분할의 개수를 세면 S의 가장 작은 원소가 T에 들어가도록 고정하는 등의 방식으로 중복을 막아라.
+- Fix the start and initialize the state containing only the starting bit to 0. If the route must return, add the cost of v→start at the end.
+- Typical complexity is O(n²2ⁿ) time and O(n2ⁿ) space. For n=25, an array of 8-byte entries uses 256 MiB even without an extra dimension.
+- Splitting each set S into T and S−T typically leads to O(3ⁿ) total submask iterations. Each element can lie outside S, in T, or in S−T.
+- When counting unordered partitions, avoid duplicates by fixing a convention such as placing the smallest element of S in T.
 
-부분마스크를 순회할 때 T=0은 별도로 처리하거나 종료 조건에 포함하라. T=(T−1)&S는 T=0에서 다시 S로 돌아갈 수 있다.
+When iterating over submasks, handle T=0 separately or include it in the stopping condition. T=(T−1)&S can wrap from T=0 back to S.
 
-**부분집합 합을 빠르게 모아야 하면** 모든 S에 대해 Σ(T⊆S) f[T]를 구하는 SOS DP를 검토하라. 비트를 하나씩 처리하며 켜진 비트 b에 대해 F[S]에 F[S−{b}]를 더한다. 각 단계에서 처리한 비트만 자유롭게 지웠다는 불변식을 써라. 단순 덧셈의 역변환은 같은 순서의 각 합산을 뺄셈으로 되돌려 얻을 수 있다. 임의의 DP를 이 변환으로 바꿀 수 있는 것은 아니다.
+**To accumulate subset sums efficiently**, consider SOS DP for Σ(T⊆S) f[T] over all S. Process one bit at a time. For a set S containing bit b, add F[S−{b}] to F[S]. State the invariant that only the bits processed so far can be removed freely. For ordinary addition, invert the transform by replacing the additions with subtractions in the same order. Check that the recurrence has the required subset-sum form before applying the transform.
 
-## 5. 트리 DP와 모든 뿌리 계산
+## 5. Tree DP and rerooting
 
-트리의 부모를 정하고 자식부터 계산하라. 부모 상태를 고정했을 때 자식들이 독립적인지 확인하라. 예를 들어 인접 정점을 함께 고를 수 없는 최대가중 독립집합이면 다음 두 값을 둬라.
+Root the tree and compute children before parents. Verify that the children are independent once you fix the parent state. For example, to find a maximum-weight independent set, store two values per vertex.
 
-- take[v]=가중치[v]+Σ skip[자식]
-- skip[v]=Σ max(take[자식], skip[자식])
+- take[v]=weight[v]+Σ skip[child]
+- skip[v]=Σ max(take[child], skip[child])
 
-경로 가중치 [4,7,5]에서는 가운데 하나로 7, 양 끝으로 9를 얻으므로 답은 9다. 음수 가중치가 있고 공집합을 허용하면 아무것도 안 고르는 값 0도 후보에 둬라.
+On a path with vertex weights [4,7,5], taking only the middle vertex gives 7 and taking both endpoints gives 9, so the answer is 9. If weights can be negative and the empty set is allowed, include selecting nothing, with value 0.
 
-전체에서 정확히 k개를 골라야 하면 take·skip마다 개수 차원을 더하라. 자식을 하나씩 합치며 부모 쪽 a개와 자식 쪽 b개로 a+b개를 만들어라. 같은 배열에서 갱신하면 한 자식을 여러 번 쓸 수 있으므로 새 배열을 써라. 실제 서브트리 크기까지만 순회하면 필요 없는 전이를 줄일 수 있다.
+If you must select exactly k vertices overall, add a count dimension to take and skip. Merge children one at a time, combining a selections on the parent side with b on the child side to make a+b. Write into a new array so a child cannot be used more than once. Limit the loops to actual subtree sizes to avoid unnecessary transitions.
 
-### 뿌리마다 답이 필요하면 재사용하라
+### Reuse results when every root needs an answer
 
-1. 한 뿌리로 내려가며 부모와 방문 순서를 기록하라.
-2. 역순으로 자식 방향 정보를 계산하라.
-3. 정순으로 부모 방향 정보를 전달하라. 한 이웃에게 보낼 때 그 이웃의 기여를 제외한 모든 기여를 합쳐라.
-4. 제외 연산이 없으면 이웃 기여의 누적 prefix·suffix를 만들어 O(차수)에 모든 제외값을 구하라.
+1. Traverse from one root and record parents and visit order.
+2. Process the reverse order to compute contributions flowing from the children.
+3. Process the forward order to propagate contributions flowing from the parent. To send information to a neighbor, combine contributions from every other neighbor.
+4. If the combine operation has no inverse for removing a contribution, use prefix and suffix aggregates to compute all exclusions in O(degree) time.
 
-비가중 트리에서 정점 u의 거리 합이 S[u]이고 자식 v의 서브트리 크기가 size[v]이면 S[v]=S[u]+n−2·size[v]다. v 쪽 size[v]개에는 한 칸 가까워지고 나머지에는 한 칸 멀어진다. 경로 3정점의 거리 합은 3,2,3이다.
+In an unweighted tree, let S[u] be the sum of distances from u and size[v] the subtree size of its child v. Then S[v]=S[u]+n−2·size[v]. Moving to v brings you one step closer to the size[v] vertices on its side and one step farther from every other vertex. The sums on a three-vertex path are 3,2,3.
 
-깊이가 n인 트리에서 언어의 재귀 한도를 넘을 수 있다. 반복 DFS와 역순 처리로 같은 계산을 할 수 있다.
+A tree of depth n can exceed the language's recursion limit. Iterative DFS followed by reverse-order processing gives the same computation.
 
-## 6. 폭이 작은 격자와 자릿수 DP
+## 6. Narrow grids and digit DP
 
-### 격자는 경계에 남는 정보만 저장하라
+### Store only the information on the grid frontier
 
-너비 w가 작으면 한 줄 또는 한 칸씩 처리하면서 아직 미래와 닿는 경계만 저장하라. 도미노 타일링이면 현재 경계의 각 칸이 이전 조각으로 이미 채워졌는지를 w비트로 나타낼 수 있다.
+For a small width w, process one row or one cell at a time and store only the frontier that still touches unprocessed cells. In domino tiling, use w bits to represent which frontier cells are already filled by an earlier tile.
 
-1. 이미 찬 칸이면 다음 칸으로 이동하라.
-2. 빈 칸이면 가로 또는 세로 조각을 놓을 수 있는 모든 경우를 생성하라.
-3. 행 끝에서 다음 행의 마스크로 넘겨라. 판 밖으로 나간 조각은 금지하라.
-4. 전체를 처리한 후 경계가 비어 있는 상태만 인정하라. 막힌 칸도 상태 전이에서 처리하라.
+1. Advance to the next cell if the current one is filled.
+2. If it is empty, generate every legal placement of a horizontal or vertical tile.
+3. At the end of a row, pass the mask to the next row. Reject tiles extending outside the board.
+4. After processing the whole board, accept only states with an empty frontier. Account for blocked cells in the transitions.
 
-연결성을 묻는 문제는 점유 비트만으로 부족하다. 경계의 어느 칸끼리 연결돼 있는지 묶음 번호를 저장하고, 같은 분할은 번호를 작은 순서로 정규화하라. 완성된 연결 요소가 미래와 더 이상 닿지 않을 때 그것을 허용해도 되는지 확인하라. 상태 수는 항상 2ʷ라고 단정하지 마라.
+For connectivity questions, an occupancy mask alone is insufficient. Store component labels to show which frontier cells are connected and canonicalize equivalent partitions by assigning labels in order. Determine whether a completed component is allowed to drop out of the frontier. Count the actual state space, which can exceed 2ʷ.
 
-### 큰 정수의 각 자리를 처리하라
+### Process a large integer one digit at a time
 
-0부터 N까지 조건을 만족하는 수를 세면 자릿수 위치, 현재 나머지·오토마톤 상태, N의 접두사와 같은지(tight), 아직 유효 숫자가 시작되지 않았는지(started)를 저장하라.
+To count numbers from 0 through N satisfying a condition, store the digit position, current remainder or automaton state, whether the prefix matches N (tight), and whether a significant digit has appeared (started).
 
-- tight이면 다음 숫자의 상한은 N의 해당 자리이고, 작아지면 이후는 0~9다.
-- 앞의 0을 실제 숫자 0으로 볼지 빈 접두사로 볼지 정하라. 숫자 0 자체의 포함 여부를 끝에서 처리하라.
-- [L,R]은 count(R)−count(L−1)로 구하라. 음수 상한의 개수는 0으로 정의하라.
-- 예를 들어 0~20에서 자릿수 합이 3의 배수인 수는 0,3,6,9,12,15,18의 7개다. 작은 N에서는 모든 정수를 직접 나열해 비교하라.
+- In a tight state, the next digit is bounded by the corresponding digit of N. After a smaller digit, the remaining ones can range from 0 to 9.
+- Decide whether leading zeros represent actual zero digits or an empty prefix. Handle inclusion of the number 0 at the end.
+- Compute the count on [L,R] as count(R)−count(L−1). Define the count for a negative upper bound to be 0.
+- For example, in 0 through 20 the digit sum is divisible by 3 for 0,3,6,9,12,15,18, giving 7 numbers. For small N, compare with direct enumeration.
 
-## 7. 전이를 빠르게 만드는 조건
+## 7. Conditions for faster transitions
 
-처음에는 전이를 모두 검사하는 느린 점화식을 남겨라. 빠른 방식의 답뿐 아니라 최적 분할점도 비교하라. 다음 방법은 식의 생김새와 조건을 확인한 뒤 선택하라.
+Keep a slow recurrence that tries every transition. Compare the chosen optimal split points as well as the values. Check the algebraic form and assumptions before choosing an optimization.
 
-| 방법 | 필요한 형태 | 구현할 것 |
+| Method | Required form | Implementation |
 |---|---|---|
-| 누적합 | 고정 배열의 구간 합 | 합치기 비용을 O(1)로 계산한다 |
-| 단조 덱 | 후보 유효 범위가 한 방향으로 움직이고 비교값이 고정 | 앞에서 만료를 제거하고 뒤에서 열등한 후보를 제거한다 |
-| 분할 정복 DP | 이전 층→현재 층 전이의 최적 후보가 단조 | 중간 칸의 최적 후보로 좌우 탐색 범위를 좁힌다 |
-| Knuth 최적화 | 구간 DP의 두 방향 최적 분할점 단조성 | 인접 구간의 최적점 사이만 탐색한다 |
-| 직선 최적화 | min(aⱼxᵢ+bⱼ) | 단조 덱 또는 Li Chao 트리를 쓴다 |
-| 행렬 거듭제곱 | 상태 수가 작고 같은 전이가 반복 | 필요한 합성 연산으로 전이 행렬을 거듭제곱한다 |
+| Prefix sums | Range sums on a fixed array | Compute the merge cost in O(1). |
+| Monotone deque | Valid ranges for candidates move in one direction and comparison values stay fixed | Remove expired candidates at the front and dominated ones at the back. |
+| Divide-and-conquer DP | The optimal predecessor is monotone in transitions from the previous layer to the current layer | Use the midpoint's optimal predecessor to narrow the search ranges on its left and right. |
+| Knuth optimization | Optimal split points in interval DP are monotone in both directions | Search between the optimal splits of neighboring intervals. |
+| Convex hull trick | min(aⱼxᵢ+bⱼ) | Use a monotone deque or a Li Chao tree. |
+| Matrix exponentiation | The state count is small and the same transition repeats | Exponentiate the transition matrix using the required composition operations. |
 
-### 분할 정복 DP
+### Divide-and-conquer DP
 
-D[t,i]=minⱼ(D[t−1,j]+C(j+1,i))에서 최적 j가 i에 따라 감소하지 않음을 증명하라. 정확히 t개 구간이면 j의 하한도 t−1이다. 가운데 i를 계산한 뒤 왼쪽은 그 최적 j 이하, 오른쪽은 이상만 보게 하라. 비용 계산이 O(1)이면 한 층을 보통 O(n log n)에 구한다. 이전 층을 완성하기 전에 읽지 마라.
+For D[t,i]=minⱼ(D[t−1,j]+C(j+1,i)), prove that the optimal j is nondecreasing in i. If you need exactly t intervals, the lower bound on j is also t−1. After computing the midpoint i, restrict the left side to predecessors at most the midpoint's best j and the right side to predecessors at least that j. When the cost takes O(1) to compute, this typically costs O(n log n) per layer. Finish the previous layer before reading it.
 
-실험에서 최적점이 단조였다는 관찰은 증명이 아니다. Monge 부등식처럼 문제의 비용에서 성립하는 조건을 유도하거나 별도 논증을 써라. 동점에서 어느 j를 고르는지 고정하라.
+Observed monotonicity in an experiment needs a proof. Derive a condition such as the Monge inequality from the problem's cost function or give a separate argument. Specify which j you choose when ties occur.
 
-### Knuth 최적화
+### Knuth optimization
 
-D[l,r]=C(l,r)+minₗ≤ₖ<ᵣ(D[l,k]+D[k+1,r])이면 K[l,r−1] ≤ K[l,r] ≤ K[l+1,r]를 확인하라. 일반적인 충분조건은 a≤b≤c≤d에서 C(b,c)≤C(a,d), C(a,c)+C(b,d)≤C(a,d)+C(b,c)다. D[i,i]=0, K[i,i]=i로 시작하고 같은 최솟값 중 가장 큰 k를 선택하는 등 증명과 맞는 동점 규칙을 고정하라.
+For D[l,r]=C(l,r)+minₗ≤ₖ<ᵣ(D[l,k]+D[k+1,r]), check K[l,r−1] ≤ K[l,r] ≤ K[l+1,r]. Common sufficient conditions for a≤b≤c≤d are C(b,c)≤C(a,d) and C(a,c)+C(b,d)≤C(a,d)+C(b,c). Initialize D[i,i]=0 and K[i,i]=i, and choose a tie-breaking rule consistent with your proof, such as selecting the largest k among equal minima.
 
-이 조건을 만족하면 k를 K[l,r−1]부터 min(r−1,K[l+1,r])까지만 검사해 전체 O(n²)에 계산할 수 있다. 비음수 구간합을 C로 쓰는 합치기 문제는 대표 사례다. [Yao의 원 논문](https://bitsavers.trailing-edge.com/pdf/xerox/parc/techReports/CSL-80-4_Efficient_Dynamic_Programming_Using_Quadrangle_Inequalities_198003.pdf)에서 적용하는 점화식과 부등식 방향을 확인하라.
+Under these conditions, testing k only from K[l,r−1] through min(r−1,K[l+1,r]) gives O(n²) total time. A standard example is a merging problem with nonnegative weights and interval sum as C. Check the exact recurrence and inequality directions in [Yao's original paper](https://bitsavers.trailing-edge.com/pdf/xerox/parc/techReports/CSL-80-4_Efficient_Dynamic_Programming_Using_Quadrangle_Inequalities_198003.pdf).
 
-### 직선 최적화
+### Convex hull trick
 
-D[i]=minⱼ<i(D[j]+(xᵢ−xⱼ)²+c)를 전개하면 xᵢ²+c+minⱼ<i(−2xⱼxᵢ+D[j]+xⱼ²)다. j마다 기울기 −2xⱼ, 절편 D[j]+xⱼ²인 직선을 넣고 xᵢ에서 최솟값을 물어라.
+Expand D[i]=minⱼ<i(D[j]+(xᵢ−xⱼ)²+c) to get xᵢ²+c+minⱼ<i(−2xⱼxᵢ+D[j]+xⱼ²). For each j, insert a line with slope −2xⱼ and intercept D[j]+xⱼ², then query the minimum at xᵢ.
 
-기울기와 질의 좌표가 필요한 방향으로 단조이면 덱을 쓸 수 있다. 임의 순서면 적절한 정의역의 Li Chao 트리를 검토하라. 단조성을 만들려고 입력을 정렬하면 j<i라는 원래 순서 제약이 달라질 수 있다. 교점 비교는 정확한 교차곱과 충분한 정수 범위를 써라.
+Use a deque if the slopes and query coordinates are monotone in the required directions. For arbitrary order, consider a Li Chao tree on an appropriate domain. Sorting the input to make it monotone can change the original j<i constraint. Compare intersection points with exact cross products and a sufficient integer range.
 
-선택 개수에 벌점을 붙여 이분탐색하는 기법은 모든 개수의 답을 자동으로 되찾아 주지 않는다. 목표값의 이산 볼록성, 동점의 개수 처리, 원하는 개수의 회복 논증이 있을 때만 사용하라.
+Binary search on a penalty for the number of choices does not by itself recover the answer at every count. Use it only once you have established the objective's discrete convexity, the count tie-breaking rule, and how to recover the desired count.
 
-## 8. 값과 실제 해를 함께 복원하라
+## 8. Reconstruct both the value and the solution
 
-- 각 갱신에서 직전 상태와 선택을 기록하라. 출력한 선택을 독립 채점해 저장한 DP 값과 같은지 확인하라.
-- 한 줄 배열로 덮어쓰는 배낭에서 부모 포인터만 저장하면 이후 갱신으로 과거 의미가 바뀔 수 있다. 층별 결정, 불변 경로 노드, 또는 재계산으로 복원하라.
-- 동점 해 중 사전순 최소를 원하면 로컬 선택이 전체 사전순과 일치하는지 증명하라. 필요하면 뒤쪽 가능성 DP를 먼저 만들고 앞에서 가능한 가장 작은 선택을 고르라.
-- 최적해 개수는 더 나은 값이면 개수를 교체하고, 같은 값이면 개수를 합쳐라. 서로 다른 전이가 같은 해를 가리키는지 다시 검사하라.
+- Record the predecessor state and choice on each update. Score the reported choices independently and check that the score equals the stored DP value.
+- In a one-row knapsack DP, storing just a parent pointer can be unsafe because later updates change the meaning of its target. Reconstruct from per-layer decisions, immutable path nodes, or recomputation.
+- If you need a lexicographically smallest optimal solution, prove that local tie-breaking matches global lexicographic order. If needed, compute suffix feasibility first and then choose the smallest feasible next option from the front.
+- To count optimal solutions, replace the count when a better value arrives and add the counts on equal values. Check again whether distinct transitions can represent the same solution.
 
-## 9. 작은 사례로 증명과 구현을 대조하라
+## 9. Compare the proof and implementation on small cases
 
-빈 입력, 한 원소, 모두 같은 값, 음수, 정확히 채울 수 없는 자원, 최대 개수, 동점, 끊긴 전이를 포함하라. 점화식의 모든 선택이 합법해를 만들고 모든 합법해가 적어도 한 선택으로 나타남을 보여라. 계산 순서는 그 선택이 참조하는 작은 상태부터여야 한다.
+Include empty inputs, single elements, equal values, negatives, a resource that cannot be filled exactly, maximum counts, ties, and missing transitions. Show that every choice in the recurrence yields a legal solution and that every legal solution appears through at least one choice. Compute the smaller states a transition references before using them.
 
-시간은 상태 수만 세지 말고 각 상태의 전이 수를 합하라. 공간을 줄였으면 전이의 이전 층과 현재 층이 섞이지 않는지 검사하라. 상태 압축 전후, 전이 가속 전후, 독립 완전탐색의 값을 같은 작은 입력에서 비교하라. 증명 문장과 구현 변수의 대응이 불분명하면 [형식 증명 절차](proof.md)로 돌아가라.
+Sum the number of transitions at each state to estimate running time. If you reduced space, check that the previous and current layers stay distinct where required. On the same small inputs, compare the values before and after state compression, before and after transition acceleration, and from independent exhaustive search. If you cannot match the proof statements to implementation variables, return to the [proof procedure](proof.md).

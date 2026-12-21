@@ -1,39 +1,39 @@
-# 계산과 증서 검사 도구
+# Tools for Computation and Certificate Checking
 
-## 목차
+## Contents
 
-1. 목적별 명령 고르기
-2. 기존 네 가지 계산
-3. 경로·유량·배정 증서
-4. 균형·상관분포·MDP 증서
-5. 불가능성과 형식 증명
-6. 반례 탐색과 대전
-7. 도구를 추가할 때
+1. Choose a command by objective
+2. Four basic computations
+3. Shortest-path, flow, and assignment certificates
+4. Equilibrium, correlated distribution, and MDP certificates
+5. Infeasibility and formal proofs
+6. Counterexample search and matches
+7. When you need additional tools
 
-## 1. 목적별 명령을 골라라
+## 1. Choose a Command by Objective
 
-**증서**는 실제 답과 함께 제출해 그 답의 경계를 확인할 추가 정보다. 최단경로의 정점별 값, 최대유량의 컷, 배정의 행·열 가중치가 예다. 값을 찾는 과정이 복잡해도 증서 검산은 간단할 수 있다.
+A **certificate** is information submitted alongside a solution to verify a bound on its value. Examples include vertex potentials for a shortest path, a cut for maximum flow, and row and column weights for an assignment. Checking a certificate can be much simpler than finding the solution.
 
-이 스킬의 폴더를 기준으로 아래 명령을 사용하라. 다른 작업 폴더에서는 스크립트에 절대 경로를 붙여라. 문제별 파일은 작업 폴더에 저장하고 스킬 자체는 유지하라. Python 3.10 이상에서 동작한다. 소스가 읽기 전용이면 필요한 스크립트와 같은 폴더의 의존 파일을 함께 복사하라.
+Run the commands below from the skill directory. From another working directory, use an absolute path to the script. Keep problem-specific files in your working directory. The Python tools require Python 3.10 or later. If the source is read-only, copy the scripts you need along with their dependencies in the same directory.
 
-| 목적 | 명령 |
+| Objective | Command |
 |---|---|
-| 승패·무승부, 제로섬 혼합, LP 상하한, 실험 차이 | `python3 scripts/opt.py 모드 case.json` |
-| 최단경로, 최대유량, 배정, NE·CE·CCE, 할인 MDP, 불가능 증서 | `python3 scripts/certificates.py 모드 case.json` |
-| 증서의 완전한 성공을 종료코드로도 요구 | `certificates.py` 명령 뒤에 `--require-exact`를 추가하라. |
-| 더 좋은 해나 점화식의 반례를 검사 | `python3 scripts/smt_check.py model.smt2` |
-| 작은 Lean 최적성 정리 | `lean scripts/Optimality.lean` |
-| Lean 유한 게임과 내시균형 검사 | [전용 프로젝트](lean-games.md)에서 `lake build` 후 `lake env lean CheckNash.lean`과 `lake env lean NashCertificate.lean`을 실행하라. |
-| 사용자 코드 대조와 반례 축소 | `scripts/stress.py`의 find를 불러라. |
-| 고정 상대들과 선후공 교대 평가 | `scripts/arena.py`의 compare를 불러라. |
+| Win, loss, or draw, zero-sum mixed strategies, LP bounds, paired experimental differences | `python3 scripts/opt.py MODE case.json` |
+| Shortest path, maximum flow, assignment, NE, CE, CCE, discounted MDP, infeasibility | `python3 scripts/certificates.py MODE case.json` |
+| Require successful certification through the exit code | Add `--require-exact` to the `certificates.py` command. |
+| Check for a better solution or a counterexample to a recurrence | `python3 scripts/smt_check.py model.smt2` |
+| A small optimality theorem in Lean | `lean scripts/Optimality.lean` |
+| Verify finite games and Nash equilibria in Lean | In the [dedicated project](lean-games.md), run `lake build`, then `lake env lean CheckNash.lean` and `lake env lean NashCertificate.lean`. |
+| Compare implementations and shrink counterexamples | Use `find` from `scripts/stress.py`. |
+| Evaluate against fixed opponents with alternating sides | Use `compare` from `scripts/arena.py`. |
 
-두 JSON 명령은 파일명을 생략하면 표준 입력을 읽는다. 아래 중 해당 모드의 JSON 한 개를 case.json에 넣어라. 인덱스는 0부터 센다. 정수 또는 `"2/3"` 같은 분수를 쓰면 계산을 정확히 유지한다. JSON 소수도 입력한 십진수 자체로 정확히 읽으며, 측정값이 가진 불확실성을 없애 주지는 않는다.
+Both JSON commands read standard input if you omit the filename. Put the JSON object for the desired mode in `case.json`. Indices are zero-based. Use integers or fractions such as `"2/3"` to keep the arithmetic exact. JSON decimals are parsed as their exact decimal values, which still carry any uncertainty from the measurements they represent.
 
-**정상 실행과 증명 성공을 구별하라.** `exact=false`인 결과도 정상 출력될 수 있다. JSON의 exact, gap, 이탈 이득을 읽어라. certificates의 `--require-exact`는 충분한 증서면 0, 유효하지만 미증명인 결과면 1, 입력·계산 오류면 2로 끝난다. infeasible 모드는 `infeasible=true`를 성공으로 읽는다.
+**Check certification separately from successful execution.** A successful run can produce `exact=false`. Read the `exact`, `gap`, and deviation-gain fields in the JSON. With `--require-exact`, `certificates.py` exits with 0 for a sufficient certificate, 1 for a valid result without a proof, or 2 for an input or computation error. In the `infeasible` mode, `infeasible=true` indicates successful certification.
 
-모든 증서의 적용 대상은 입력한 수학 모형이다. 원문을 잘못 옮겼다면 원문 답을 보장하지 않는다. 이 검사는 분수 연산으로 부등식을 확인하며, Lean 커널이 이 Python 프로그램을 증명했다는 뜻은 아니다.
+Each certificate applies to the mathematical model you supplied. A mistranslation of the original statement can invalidate the conclusion for that problem. The checker verifies inequalities using rational arithmetic. The Lean kernel does not verify the Python implementation as part of this check.
 
-## 2. 기존 네 가지 계산
+## 2. Four Basic Computations
 
 ### graph
 
@@ -41,9 +41,9 @@
 {"edges":[[],[1],[1,0],[2],[2,4]],"terminal_wins":false}
 ```
 
-`python3 scripts/opt.py graph case.json`으로 검사하라. edges[i]에 한 수 뒤의 정점 목록을 넣어라. 매번 차례가 바뀌며 무한 진행은 무승부다. 막힌 사람이 이기면 terminal_wins를 true로 바꿔라. 결과 wdl은 L,D,W,L,D다. 2에서 0으로 가면 이긴다. 추천 수가 없으면 move가 null이다.
+Run `python3 scripts/opt.py graph case.json`. In `edges[i]`, list the vertices reachable after one move. Players alternate turns and infinite play is a draw. Set `terminal_wins` to `true` if a player with no legal move wins. The resulting `wdl` labels are L,D,W,L,D. Moving from 2 to 0 wins. If there is no recommended move, `move` is `null`.
 
-Python에서 [exact.py](../scripts/exact.py)의 solve_graph에 해시 가능한 상태 목록과 다음 상태 함수를 넣을 수도 있다. 다음 상태가 모두 목록에 있어야 한다. 추가 턴, 확률, 정점마다 다른 종료 보상은 이 간단 모드에 들어 있지 않다.
+From Python, you can also pass a list of hashable states and a successor function to `solve_graph` in [exact.py](../scripts/exact.py). Every successor must appear in the list. This simple mode assumes alternating turns, deterministic transitions, and a single terminal convention for all vertices.
 
 ### matrix
 
@@ -51,9 +51,9 @@ Python에서 [exact.py](../scripts/exact.py)의 solve_graph에 해시 가능한 
 {"A":[[2,-1],[-3,4]],"p":["7/10","3/10"],"q":["1/2","1/2"]}
 ```
 
-행이 최대화하는 2인 제로섬이다. `opt.py matrix`의 lower와 upper는 모두 1/2이고 exact는 true다. 차이가 남으면 worst_column과 best_row로 약점을 보라. payoff 하나만으로 최적성을 판단하지 마라.
+This is a two-player zero-sum game in which the row player maximizes the payoff. In `opt.py matrix`, `lower` and `upper` are both 1/2 and `exact` is `true`. If a gap remains, inspect `worst_column` and `best_row` for weaknesses. Use the bounds to decide optimality.
 
-p와 q를 둘 다 생략하면 SciPy linprog로 후보를 찾아 원래 행렬에서 분수로 검산한다. 큰 상수항이나 스케일은 정확한 양의 아핀 변환으로 정규화한다. 해 후보의 분수 복원에 실패해 gap이 남을 수 있다. exact가 false면 그대로 보고하거나 유리수 솔버를 쓰라. SciPy가 없어도 확률을 직접 넣는 검산은 가능하다.
+If both `p` and `q` are omitted, SciPy's `linprog` finds candidates, which are then checked against the original matrix using exact fractions. An exact positive affine transformation normalizes large offsets and scales. Rational reconstruction can leave a gap. If `exact` is `false`, report the gap or use a rational solver. Checking supplied probabilities works without SciPy.
 
 ### lp
 
@@ -61,9 +61,9 @@ p와 q를 둘 다 생략하면 SciPy linprog로 후보를 찾아 원래 행렬�
 {"sense":"max","A":[[1,1],[1,0]],"b":[4,2],"c":[3,2],"x":[2,2],"y":[2,1],"integer":true}
 ```
 
-x가 후보, y가 제약의 가중치다. `opt.py lp`에서 value와 dual은 10이다. 최대화는 x,y≥0, Ax≤b, Aᵀy≥c인 표준형이다. 최소화는 Ax≥b, Aᵀy≤c다. 행의 방향을 바꾸려면 양변에 −1을 곱하라. 등식은 두 부등식으로 넣어라.
+Here `x` is the candidate solution and `y` supplies weights for the constraints. In `opt.py lp`, `value` and `dual` are both 10. The standard maximization form requires x,y≥0, Ax≤b, and Aᵀy≥c. The minimization form uses Ax≥b and Aᵀy≤c. Multiply both sides by −1 to reverse a row's inequality. Represent an equality as two inequalities.
 
-integer는 **모든 x가 정수일 때만** 켜라. 목적 계수도 정수이면 상한은 내리고 하한은 올릴 수 있다. 일부 변수만 정수인 모형은 연속 완화의 경계와 후보의 정수 조건을 각각 검사하라.
+Set `integer` only if **every component of x must be an integer**. With integer objective coefficients as well, you can round the upper bound down and the lower bound up. For a mixed-integer model, check the continuous-relaxation bound and the candidate's integrality conditions separately.
 
 ### pairs
 
@@ -71,11 +71,11 @@ integer는 **모든 x가 정수일 때만** 켜라. 목적 계수도 정수이�
 {"sense":"min","rows":[[101,10,8],[102,12,13],[103,9,7]]}
 ```
 
-각 행은 [독립 입력 ID, 기준 점수, 후보 점수]다. `opt.py pairs`에서 mean_gain이 1이면 비용이 평균 1 감소했다. ID 102에서 악화됐다. 시드 묶음을 다시 뽑아 얻는 approx_ci95의 끝점도 분수 문자열이다. 산술이 정확해도 구간의 통계적 보장은 근사다.
+Each row gives [independent input ID, baseline score, candidate score]. A `mean_gain` of 1 from `opt.py pairs` indicates a mean cost reduction of 1. The candidate performed worse on ID 102. The endpoints of `approx_ci95` from resampling groups of seeds are fraction strings too. The statistical interval is approximate even though its arithmetic is exact.
 
-같은 입력의 변형을 독립 표본으로 세지 마라. 공식 점수가 비율·순위 등으로 합쳐지면 그 집계를 따로 계산하라. 세 입력은 사용법 예시이며 일반적인 성능 판단에는 정보가 부족하다.
+Treat variants of one input as related observations. If the official score aggregates ratios or ranks, compute that aggregation separately. These three inputs illustrate usage and provide too little information for a general performance claim.
 
-## 3. 경로·유량·배정 증서
+## 3. Shortest-Path, Flow, and Assignment Certificates
 
 ### shortest
 
@@ -83,9 +83,9 @@ integer는 **모든 x가 정수일 때만** 켜라. 목적 계수도 정수이�
 {"n":4,"edges":[[0,1,3],[1,2,-1],[0,2,5],[3,3,-1]],"source":0,"target":2,"path":[0,1],"h":[0,3,2,null]}
 ```
 
-`certificates.py shortest`를 실행하라. 각 간선은 [출발,도착,비용]이고 path는 **간선 번호**다. 평행 간선을 구별한다. h(v)−h(u)≤비용을 검사하고 h(목표)−h(시작)를 하한으로 쓴다. 실제 경로 길이와 같으면 최단이다. 위 결과는 2다.
+Run `certificates.py shortest`. Each edge has the form [source, destination, cost]. Entries in `path` are **edge indices**, so parallel edges stay distinguishable. The checker uses h(v)−h(u)≤cost and takes h(target)−h(source) as a lower bound. A walk with the same length is shortest. The value here is 2.
 
-출발에서 도착으로 가는 보행에 들어갈 수 없는 정점은 null이어도 된다. 위 3번 정점의 음수 사이클은 이번 답에 영향을 주지 않는다. 출발에서 도달할 수 있고 그곳에서 목표로도 갈 수 있는 음수 사이클이 있으면 유한한 최단 보행 증서를 만들 수 없다. 이 모드는 정점·간선 반복이 가능한 보행을 검증하며 단순 경로 제약은 다루지 않는다.
+A vertex outside every source-to-target walk can have potential `null`. The negative cycle at vertex 3 does not affect this answer. A negative cycle reachable from the source and capable of reaching the target rules out a finite shortest-walk certificate. This mode verifies walks, where vertices and edges may repeat. A simple-path requirement needs a separate check.
 
 ### maxflow
 
@@ -93,7 +93,7 @@ integer는 **모든 x가 정수일 때만** 켜라. 목적 계수도 정수이�
 {"n":4,"edges":[[0,1,3],[0,2,2],[1,2,1],[1,3,2],[2,3,3]],"source":0,"target":3,"flow":[3,2,1,2,3],"cut":[0]}
 ```
 
-edges는 [출발,도착,용량], flow는 각 간선의 흐름, cut은 시작점 쪽 정점 집합이다. 용량과 보존을 확인하고 흐름값 5와 컷 용량 5를 맞춘다. 중간 정점의 양이 보존되지 않으면 실패다. 단일 상품·하한 없는 유향 최대유량의 증서다. 하한이나 정점별 수요가 있으면 올바르게 변환하고 역변환도 검사하라.
+Each entry in `edges` is [source, destination, capacity]. The `flow` array gives the flow on each edge, and `cut` lists the vertices on the source side. Check capacity and conservation and match the flow value 5 with the cut capacity 5. The certificate fails if an intermediate vertex violates conservation. This certificate covers single-commodity directed maximum flow with zero lower bounds. If the problem has lower bounds or vertex demands, use a valid transformation and verify its inverse.
 
 ### assignment
 
@@ -101,9 +101,9 @@ edges는 [출발,도착,용량], flow는 각 간선의 흐름, cut은 시작점 
 {"cost":[[4,1],[2,3]],"matching":[1,0],"u":[1,2],"v":[0,0]}
 ```
 
-정방 비용 행렬의 모든 행과 열을 한 번씩 배정하는 최소화다. matching[i]는 i행에 배정한 열이다. 모든 uᵢ+vⱼ≤costᵢⱼ와 실제 비용을 검사한다. 위 후보 비용과 하한은 3이다. 금지된 조합, 직사각형 배정, 여러 개 배정은 이 형식으로 전환한 이유를 먼저 설명하라. 잠재값 u,v는 음수여도 된다.
+This minimizes the cost of assigning each row and column in a square cost matrix exactly once. The column assigned to row i is `matching[i]`. Check every uᵢ+vⱼ≤costᵢⱼ and the actual cost of the assignment. The candidate cost and the lower bound are both 3. For forbidden combinations, rectangular assignments, or multiple assignments, first explain why the transformation to this format is valid. Potentials u and v may be negative.
 
-## 4. 균형·상관분포·MDP 증서
+## 4. Equilibrium, Correlated Distribution, and MDP Certificates
 
 ### nash
 
@@ -111,7 +111,7 @@ edges는 [출발,도착,용량], flow는 각 간선의 흐름, cut은 시작점 
 {"A":[[3,0],[0,2]],"B":[[2,0],[0,3]],"p":["3/5","2/5"],"q":["2/5","3/5"]}
 ```
 
-A는 행의 보상, B는 열의 보상이다. 다른 사람이 분포를 유지할 때 모든 순수 이탈을 검사한다. 두 이탈 이득이 모두 0이므로 위의 독립 혼합은 내시균형이며 양쪽 기대 보상은 6/5다. deviation_gains 중 양수가 있으면 해당 best_responses가 반례다. 전략을 일부만 넣은 표라면 그 표 안의 균형만 검사된다. 위 예제와 동일한 보상·확률에 대한 Lean 증명은 [NashCertificate.lean](../scripts/lean-game/NashCertificate.lean)에 있다.
+`A` gives the row player's payoffs and `B` gives the column player's payoffs. Check every pure unilateral deviation while the other player keeps their distribution. Both deviation gains are zero, so the independent mixed strategies above form a Nash equilibrium, with expected payoff 6/5 for each player. If a value in `deviation_gains` is positive, the corresponding `best_responses` entry witnesses the improvement. If the table lists only some strategies, the equilibrium check applies within that table. A Lean proof with the same payoffs and probabilities is in [NashCertificate.lean](../scripts/lean-game/NashCertificate.lean).
 
 ### correlated
 
@@ -119,12 +119,12 @@ A는 행의 보상, B는 열의 보상이다. 다른 사람이 분포를 유지�
 {"A":[[3,0],[0,2]],"B":[[2,0],[0,3]],"joint":[["1/2",0],[0,"1/2"]],"concept":"ce"}
 ```
 
-같은 행동을 반반 추천하는 공동 분포다. 자기 추천을 받은 뒤 바꾸는 이탈을 검사하려면 ce, 추천 전 고정행동으로 바꾸는 이탈을 검사하려면 cce를 써라. 위는 CE다. 주변 분포를 독립적으로 뽑게 바꾸지 마라.
+This joint distribution recommends the same action to both players, with each action recommended half the time. Use `ce` to check a deviation made after receiving a recommendation. Use `cce` to check deviation to a fixed action chosen before receiving the recommendation. The distribution above is a correlated equilibrium. Keep the joint draws correlated.
 
-- max_constraint_gain은 개별 추천별 부등식 하나의 최대 위반이다.
-- deviation은 그 부등식의 증인이다. max_conditional_gain을 달성하는 증인과는 다를 수 있다.
-- deviation_gains는 각 사람의 전체 이탈 규칙이 얻는 최대 이득이다. CE에서는 추천마다 최선의 변경을 골라 합친다. CCE에서는 추천과 무관한 최선의 고정행동이다.
-- exact가 true이면 해당 균형 조건이 모두 성립한다. CE의 개별 부등식 위반을 전체 이탈 이득의 상한으로 쓰지 마라.
+- `max_constraint_gain` is the largest violation of any one recommendation-specific inequality.
+- `deviation` is a witness for that inequality. It may differ from the witness that attains `max_conditional_gain`.
+- `deviation_gains` gives the maximum gain over all deviation rules for each player. For CE, optimize the change separately for each recommendation, then combine the gains. For CCE, choose the best fixed action independently of the recommendation.
+- `exact=true` means all conditions for the selected equilibrium concept hold. A violation of one CE inequality cannot serve as an upper bound on the overall deviation gain.
 
 ### mdp
 
@@ -132,13 +132,13 @@ A는 행의 보상, B는 열의 보상이다. 다른 사람이 분포를 유지�
 {"gamma":"1/2","rewards":[[1,0],[0]],"transitions":[[[1,0],[0,1]],[[0,1]]],"value":[2,0]}
 ```
 
-상태별 행동의 즉시 기대 보상과 모든 다음 상태의 확률을 넣어라. 할인율은 0 이상 1 미만이고 완전 관측의 유한 MDP다. 종점은 보상 0의 자기 순환으로 표현할 수 있다. 위에서 0번 상태는 1점을 받고 그대로 있는 행동이 최적이며 가치가 2다.
+For every action at every state, provide the immediate expected reward and the probability of each next state. This is a fully observable finite MDP with a discount factor in [0,1). Model a terminal state as a self-loop with reward 0. In the example, the best action in state 0 earns 1 and stays there, giving value 2.
 
-Bellman 잔차 residual을 ρ라 하면 value_error_bound는 ρ/(1−gamma)다. 선택한 policy의 잔차도 따로 검사하고 policy_loss_bound에 보수적인 정책 손실 상한을 낸다. policy를 생략하면 value에 탐욕적인 행동을 고른다. value_exact만 true이고 policy가 나쁘면 exact는 false다.
+If the Bellman `residual` is ρ, `value_error_bound` is ρ/(1−gamma). The checker also measures the residual of the chosen `policy` and returns a conservative upper bound on policy loss as `policy_loss_bound`. If you omit `policy`, it chooses actions greedily with respect to `value`. If the policy is suboptimal, `exact` is `false` even when `value_exact` is `true`.
 
-γ=1, 평균 보상, 무한 행동, 숨은 정보, 적의 행동은 이 모드에 들어 있지 않다. 수식의 고정점이 있다고 그 문제에도 이 오차 경계를 적용하지 마라.
+This mode excludes γ=1, average reward, infinite action sets, hidden information, and opponent actions. The existence of a fixed point alone does not justify applying this error bound to those problems.
 
-## 5. 불가능성과 형식 증명
+## 5. Infeasibility and Formal Proofs
 
 ### infeasible
 
@@ -146,9 +146,9 @@ Bellman 잔차 residual을 ρ라 하면 value_error_bound는 ρ/(1−gamma)다. 
 {"A":[[1],[-1]],"b":[1,-2],"y":[1,1]}
 ```
 
-`certificates.py infeasible`은 Ax≤b의 실수 해가 없음을 확인한다. y≥0으로 더한 좌변이 0인데 우변이 −1이므로 모순이다. nonnegative=true를 쓰면 모든 변수 x≥0이며 가중 좌변의 계수가 전부 음이 아니어도 된다.
+`certificates.py infeasible` checks that Ax≤b has no real solution. Combining the inequalities with y≥0 gives 0 on the left and −1 on the right, a contradiction. With `nonnegative=true`, all variables satisfy x≥0 and it suffices for the coefficients of the weighted left side to be nonnegative.
 
-정수 해가 없는 것만으로 이 증서가 존재하는 것은 아니다. 실수 완화가 불가능하면 정수도 불가능하다. 양수 y를 몇 개 찾지 못했다는 이유로 해가 있다고 결론 내리지 마라.
+Integer infeasibility alone does not imply that this certificate exists. If the real relaxation is infeasible, the integer problem is infeasible as well. A failed search among a few positive choices of y leaves feasibility unresolved.
 
 ### Z3
 
@@ -157,7 +157,7 @@ python3 scripts/smt_check.py scripts/packing.smt2
 python3 scripts/smt_check.py scripts/takeaway.smt2
 ```
 
-하나의 신뢰하는 SMT-LIB 제약 집합을 넣고 마지막에 (check-sat)를 한 번만 써라. Z3 실행 파일, Python z3-solver 또는 시스템 libz3 중 하나가 필요하다. 기본 제한은 각 질의 10초다. sat이면 변수값을 출력해 원문에 대입하라. unsat이면 **입력한 식**이 불가능하다. 무엇의 반례를 식으로 썼는지 [솔버 모델링](solver-modeling.md)에 따라 확인하라. unknown과 시간 초과는 증명 성공이 아니다.
+Supply one trusted SMT-LIB constraint set ending with a single `(check-sat)`. This requires the Z3 executable, Python's `z3-solver` package, or the system `libz3`. The default limit is 10 seconds per query. On `sat`, print the variable values and substitute them into the original problem. On `unsat`, **the supplied formula** is infeasible. Confirm which counterexample the formula represents using [Solver Modeling](solver-modeling.md). Treat `unknown` and timeouts as inconclusive.
 
 ### Lean
 
@@ -165,32 +165,32 @@ python3 scripts/smt_check.py scripts/takeaway.smt2
 lean scripts/Optimality.lean
 ```
 
-[Optimality.lean](../scripts/Optimality.lean)에 구체적인 10점 최적성과 일반적인 상한 증서 정리가 있다. Lean 4.35.0과 4.37.1에서 실행해 공리 출력을 확인했다. 실행 환경의 Lean 버전에 맞춰 다시 검사하라. 프로젝트 안에서는 lake env lean을 사용할 수 있다. [Lean 절차](lean.md)를 함께 읽어라.
+[Optimality.lean](../scripts/Optimality.lean) contains a concrete optimality theorem with value 10 and a general upper-bound certificate theorem. The printed axioms were checked in Lean 4.35.0 and 4.37.1. Recheck with the version in your environment. Within a project, you can use `lake env lean`. See also the [Lean workflow](lean.md).
 
-### Lean에서 GameTheory를 사용할 때
+### Using GameTheory with Lean
 
-[CheckNash.lean](../scripts/lean-game/CheckNash.lean)은 `#check ExistsNashEq`와 `#print axioms ExistsNashEq`를 실행한다. [빌드 및 적용 절차](lean-games.md)에 따라 해당 파일이 있는 폴더에서 Lake로 빌드하라. Mathlib과 외부 라이브러리가 필요하다. 값 하나를 검산하는 요청이라면 위 nash 모드로 시작해도 된다.
+[CheckNash.lean](../scripts/lean-game/CheckNash.lean) runs `#check ExistsNashEq` and `#print axioms ExistsNashEq`. Build it with Lake from the directory that contains it, following the [build and application steps](lean-games.md). This requires Mathlib and an external library. For a request to verify a single value, you can start with the `nash` mode above.
 
-## 6. 반례 탐색과 대전
+## 6. Counterexample Search and Matches
 
-- [stress.py](../scripts/stress.py)의 find에 입력 목록, 독립 기준 풀이, 후보 풀이를 넘겨라. valid는 합법 입력, smaller는 더 작은 입력 후보, size는 크기를 정의한다. 반복 가능해야 한다. equivalent에서 여러 정답의 합법성과 점수를 비교할 수 있다.
-- reduced는 정해진 축소 방법과 예산에서 남은 반례다. 더 작은 반례가 존재할 수 있다. 예외·시간 초과는 별도 실패이며, 일반적으로 입력을 줄이면 시간 초과가 사라질 수 있다.
-- C++는 허용 표준으로 실제 컴파일하라. 예를 들어 `g++ -std=c++20 -O2 solution.cpp -o solution`을 실행하라. 실제 바이너리의 출력·종료·시간을 검사하고 Python 번역본의 성공으로 대체하지 마라.
-- [arena.py](../scripts/arena.py)의 compare에는 매번 초기화하는 play(선공,후공,시드)를 연결하라. 그 함수는 두 점수를 순서대로 돌려준다. 제한시간과 잘못된 행동 벌점은 공식 심판에서 처리하라.
-- 기준과 후보를 동일한 상대·시드·선후공에서 비교한다. 평균과 차이, CI 끝점은 Fraction이다. 큰 기준점수의 작은 개선량도 유지한다. 시각화에서만 필요한 경우 소수로 바꿔라.
-- scripts/arena.py를 직접 실행하면 세 상대, 200개 시드, 2,400판 예제를 돌린다. ci95는 고정된 상대 목록과 독립 시드에 대한 근사 구간이다. 자세한 가정은 [실험 설계](experiments.md)를 읽어라.
+- Pass the input collection, an independent reference solver, and the candidate solver to `find` in [stress.py](../scripts/stress.py). Provide `valid` to recognize legal inputs, `smaller` to produce smaller candidates, and `size` to measure size. Keep the runs reproducible. Use `equivalent` to compare feasibility and scores when multiple answers are possible.
+- `reduced` is the counterexample found under the chosen reduction method and budget. A smaller counterexample may exist. Exceptions and timeouts are separate failures, and shrinking an input can make its timeout disappear.
+- Compile C++ with the allowed language standard, for example with `g++ -std=c++20 -O2 solution.cpp -o solution`. Check the actual binary's output, exit status, and runtime independently of any Python translation.
+- For `compare` in [arena.py](../scripts/arena.py), provide `play(first, second, seed)`, which resets state on every call and returns the two scores in order. Handle time limits and penalties for invalid moves in the official referee.
+- Compare baseline and candidate on identical opponents, seeds, and starting sides. The means, differences, and confidence interval endpoints are `Fraction` values, preserving small improvements over large baseline scores. Convert to decimal only when needed for visualization.
+- Running `scripts/arena.py` directly executes an example with three opponents, 200 seeds, and 2,400 matches. `ci95` is an approximate interval for the fixed opponent list and independent seeds. See [Experiment Design](experiments.md) for assumptions.
 
-## 7. 도구가 더 필요할 때
+## 7. When You Need Additional Tools
 
-모든 외부 패키지를 한꺼번에 설치할 필요는 없다. 문제에서 필요한 기능과 현재 환경의 지원을 확인하라.
+Check what the problem requires and what your environment already supports before installing external packages.
 
-| 필요한 기능 | 검토할 도구 |
+| Required capability | Tools to consider |
 |---|---|
-| 정수·논리·스케줄 제약 | [OR-Tools CP-SAT](https://developers.google.com/optimization/cp/cp_solver), [Z3](https://github.com/Z3Prover/z3) |
-| 연속·정수 선형계획과 검산 | SciPy/HiGHS, PyGambit, 정확한 분수 증서 |
-| 게임 탐색·불완전정보 | [OpenSpiel](https://github.com/google-deepmind/open_spiel) |
-| 조합게임과 수열 가설 | [impartial-games](https://github.com/beling/impartial-games), [CGSuite](https://github.com/aaron-siegel/cgsuite), [OEIS](https://oeis.org/) |
-| 형식 증명 | [Lean 공식 지침](https://github.com/leanprover/skills), [Lean LSP](https://github.com/oOo0oOo/lean-lsp-mcp), [조합게임](https://github.com/vihdzp/combinatorial-games), [EconCSLib](https://github.com/gametheoryinlean/EconCSLib) |
-| 튜닝·전략 코드 개선 | Optuna, Pahcer, ShinkaEvolve, ALE-Bench |
+| Integer, logical, and scheduling constraints | [OR-Tools CP-SAT](https://developers.google.com/optimization/cp/cp_solver), [Z3](https://github.com/Z3Prover/z3) |
+| Continuous and integer linear programming and verification | SciPy/HiGHS, PyGambit, exact rational certificates |
+| Game search and imperfect information | [OpenSpiel](https://github.com/google-deepmind/open_spiel) |
+| Combinatorial games and sequence conjectures | [impartial-games](https://github.com/beling/impartial-games), [CGSuite](https://github.com/aaron-siegel/cgsuite), [OEIS](https://oeis.org/) |
+| Formal proofs | [Official Lean guidance](https://github.com/leanprover/skills), [Lean LSP](https://github.com/oOo0oOo/lean-lsp-mcp), [Combinatorial games](https://github.com/vihdzp/combinatorial-games), [EconCSLib](https://github.com/gametheoryinlean/EconCSLib) |
+| Tuning and strategy implementation improvements | Optuna, Pahcer, ShinkaEvolve, ALE-Bench |
 
-외부 도구의 버전, 입력 의미, 오차 기준을 기록하라. 기능 설명만 읽고 실행했다고 보고하지 마라. 외부 도구는 이 스킬과 함께 설치되지 않는다.
+Record the external tool's version, input semantics, and tolerance criteria. Report execution only for tools you actually ran. Install external tools separately from the skill.

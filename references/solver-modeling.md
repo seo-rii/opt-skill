@@ -1,169 +1,169 @@
-# 문제를 솔버의 식으로 옮기고 결과를 검산하기
+# Model a problem for a solver and verify the result
 
-## 목차
+## Contents
 
-1. 솔버 선택
-2. 원문과 모델 대응
-3. 변수와 논리 조건
-4. 더 좋은 해의 존재 검사
-5. 상태와 경계 해석
-6. 선형계획 증서
-7. 정수계획과 CP-SAT
-8. 실수·다목표·반복 검증
+1. Choose a solver
+2. Connect the original problem and the model
+3. Model variables and logical conditions
+4. Check for a better solution
+5. Interpret statuses and bounds
+6. Linear programming certificates
+7. Integer programming and CP-SAT
+8. Real-valued, multiobjective, and iterative verification
 
-## 1. 수식의 모양으로 도구를 골라라
+## 1. Choose a tool based on the form of the model
 
-| 식과 목표 | 먼저 검토할 도구 | 쓸 때 확인할 것 |
+| Expressions and objective | First tool to consider | What to check |
 |---|---|---|
-| 참·거짓 선택과 논리 조건 | SAT | 원하는 조건을 빠짐없이 부울식으로 표현했는가 |
-| 논리와 정수·실수·배열·비트 연산 | Z3 등의 SMT | 연산 의미와 사용한 이론, unknown 가능성 |
-| 나눌 수 있는 양과 선형 제약·선형 목적 | LP | 수치 오차, 합법성, 쌍대 경계 |
-| 선형식과 일부 정수·이진 선택 | MILP | 정수 조건, 선형화, 유효한 전역 경계 |
-| 유한 정수 범위·순서·배치·자원 제약 | CP-SAT | 정수 계수, 범위, 조건부 제약의 방향 |
-| 볼록 연속 최적화 | 적합한 볼록 솔버 | 볼록성 및 오차·쌍대성 조건 |
+| Boolean choices and logical conditions | SAT | Does the Boolean formula express every intended condition? |
+| Logic with integers, reals, arrays, or bit operations | SMT, such as Z3 | Check the operation semantics, the theories used, and the possibility of an unknown result. |
+| Divisible quantities, linear constraints, and a linear objective | LP | Check numerical error, feasibility, and dual bounds. |
+| Linear expressions with some integer or binary choices | MILP | Check integrality, linearization, and valid global bounds. |
+| Finite integer ranges, ordering, scheduling, and resource constraints | CP-SAT | Check integer coefficients and ranges and the direction of conditional constraints. |
+| Convex continuous optimization | An appropriate convex solver | Check convexity and the assumptions for error bounds and duality. |
 
-작은 문제의 기준 답을 얻을 때도 써라. 제출 환경에 솔버가 없으면 그 결과로 독자적인 알고리즘을 검증하고 제출 코드를 따로 작성하라.
-설치된 도구와 버전을 먼저 확인하라. 어떤 라이브러리가 없어도 완전탐색이나 직접 부등식으로 진행할 수 있으면 계속하라.
+Use solvers to obtain reference solutions on small instances as well. If the submission environment lacks the solver, use its results to verify an independent algorithm and write the submission separately.
+Check the installed tools and versions first. If a library is unavailable, continue with exhaustive search or a direct inequality when either can solve the task.
 
-## 2. 원문을 모델로 옮기는 다섯 단계
+## 2. Translate the original problem into a model in five steps
 
-1. 실제 결정 하나마다 변수를 정하라. 변수 이름 옆에 의미, 단위, 정수 여부, 허용 범위를 써라.
-2. 지문의 조건 한 줄마다 제약을 만들고 서로 연결하라. 선택하지 않은 작업, 시작·종료 시점, 동시 발생, 빈 집합까지 확인하라.
-3. 실제 채점기가 계산하는 목적값을 식으로 적어라. 벌점과 반올림도 같은 순서로 계산하라.
-4. 원문 해를 변수값으로 바꾸는 방법과 변수값을 원문 해로 복원하는 방법을 써라.
-5. 작은 합법해와 명백한 불법해를 각각 넣어 예상대로 허용·거부되는지 검사하라.
+1. Define a variable for each actual decision. Record its meaning, units, allowed range, and whether it is integral.
+2. Form a constraint for every condition in the problem and connect it to the relevant variables. Include unselected jobs, start and finish times, simultaneous events, and empty sets.
+3. Express the objective that the actual evaluator computes. Apply penalties and rounding in the same order as the evaluator.
+4. Explain how to encode an original solution as variable values and reconstruct an original solution from those values.
+5. Check a small feasible solution and a clearly infeasible one to ensure the model accepts and rejects them as expected.
 
-모델의 해를 복원한 뒤 원문 규칙으로 다시 채점하라. 솔버의 목적값과 다른 값이 나오면 최적화 전에 모델을 고쳐라.
+After reconstruction, rescore the solution under the original rules. If the score differs from the solver's objective, fix the model before optimizing further.
 
-### 모델의 범위가 주는 보장
+### Guarantees depend on what the model represents
 
-- 원문 해와 모델 해가 점수를 보존하며 양방향 대응하면 원래 문제를 정확히 풀 수 있다.
-- 모델이 원문 해를 모두 포함하는 완화라면 최대화의 상한과 최소화의 하한을 얻을 수 있다. 모델의 해 자체는 불법일 수 있다.
-- 모델이 원문 해 일부만 허용하면 합법 후보를 찾는 데 쓸 수 있다. 그 모델의 최적값을 원문 전체의 최적값으로 올리지 마라.
-- **더 좋은 해가 없음**을 증명하려면 원문의 모든 더 좋은 해가 검사식 안에 포함되어야 한다. 임의로 작은 변수 상한을 추가하면 이 조건이 깨질 수 있다.
+- If feasible solutions correspond in both directions and the correspondence preserves the score, the model can solve the original problem exactly.
+- If the model is a relaxation that includes every original solution, it gives an upper bound for maximization and a lower bound for minimization. A solution of the relaxation may violate the original constraints.
+- If the model admits only some of the original solutions, use it to find feasible candidates. Its optimum applies to the restricted set.
+- To prove that **no better solution exists**, the formula must include every better solution to the original problem. An arbitrarily small upper bound on a variable can break this requirement.
 
-예를 들어 정수 x+y ≤ 5를 LP로 완화하면 분수 x,y도 허용한다. 원문 해가 사라지지는 않으므로 최대 점수는 상한이 된다. “아마 x는 2 이하일 것”이라는 추측을 추가하면 더 좋은 정수해를 제거할 수 있다.
+For example, the LP relaxation of integer x+y ≤ 5 allows fractional x,y as well. Since it retains every original solution, its maximum score is an upper bound. Adding a guess such as “x is probably at most 2” could remove a better integer solution.
 
-## 3. 변수의 의미와 논리 방향을 맞춰라
+## 3. Match variable semantics and logical directions
 
-| 선택한 형 | 의미 | 대표적인 실수 |
+| Type | Meaning | Common mistake |
 |---|---|---|
-| Int | 수학적 정수 | 자연수의 음이 아닌 조건을 빠뜨림 |
-| Real | 수학적 실수 | 연속해를 반올림해 정수해라고 주장함 |
-| BitVec(w) | 정확히 w비트인 연산 | 무한 정수식과 동일하다고 간주함 |
-| Bool | 참·거짓 | 한 방향의 함의를 동치로 사용함 |
-| 배열·함수 | 인덱스에 따른 값 | 인덱스 범위나 같은 정보에서 같은 값을 써야 하는 조건을 빠뜨림 |
+| Int | Mathematical integer | Omitting nonnegativity for natural numbers |
+| Real | Mathematical real | Rounding a continuous solution and treating it as a valid integer solution |
+| BitVec(w) | Arithmetic at exactly w bits | Assuming equivalence to unbounded integer arithmetic |
+| Bool | True or false | Using a one-way implication as an equivalence |
+| Array or function | Values indexed by arguments | Omitting index-domain constraints or the requirement to choose consistently given the same information |
 
-- BitVec의 덧셈은 비트 폭을 넘으면 순환한다. signed 비교와 unsigned 비교를 구별하라. 수학 문제의 범위를 편하게 줄이려고 비트 폭을 임의로 고르지 마라.
-- C++의 부호 있는 정수 오버플로는 같은 폭 BitVec 모델과 곧바로 일치하지 않는다. 실제 구현 검증이라면 오버플로가 일어나지 않는 조건부터 확인하라.
-- 정수 나눗셈과 나머지는 음수에서 언어별 의미가 다르다. 예를 들어 C++의 −7/3과 SMT-LIB의 div가 같은지 먼저 확인하라. 분모 0도 따로 배제하라.
-- 유리수 1/3은 정수 나눗셈으로 쓰지 마라. 분수형이나 정확한 분수 문자열을 사용하라. 원래부터 근삿값인 실측 입력이면 그 불확실성을 밝혀라.
+- BitVec addition wraps at the selected width. Distinguish signed and unsigned comparisons. Derive the bit width from the problem's range before using a bit-vector model.
+- In C++, signed integer overflow and same-width BitVec arithmetic have different semantics. When verifying an implementation, establish the conditions under which overflow cannot occur.
+- Integer division and remainder on negative operands vary by language. For example, check whether C++'s −7/3 and SMT-LIB's div agree. Exclude zero denominators separately.
+- Use rational arithmetic or an exact fraction string for 1/3. For measured values that were already approximate, state the uncertainty of the inputs.
 
-### 조건부 제약을 만들 때
+### Build conditional constraints
 
-“b이면 x ≥ 5”는 b ⇒ x ≥ 5다. b가 거짓인 경우 x를 제한하지 않는다.
-“b가 x ≥ 5와 같은 뜻”이라면 위 조건과 ¬b ⇒ x ≤ 4를 모두 써라. 이 둘째 식은 x가 정수일 때의 표현이다.
-CP-SAT의 only_enforce_if로 한 식을 넣어도 반대 방향까지 자동으로 따라오지 않는다. [공식 channeling 예제](https://developers.google.com/optimization/cp/channeling)처럼 필요한 두 방향을 지정하라.
+“If b is true, then x ≥ 5” means b ⇒ x ≥ 5. When b is false, the implication places no restriction on x.
+If b is equivalent to x ≥ 5, include both that implication and ¬b ⇒ x ≤ 4. The second formula assumes x is integral.
+CP-SAT's `only_enforce_if` enforces the specified direction. Include both directions when required, as in the [official channeling example](https://developers.google.com/optimization/cp/channeling).
 
-SAT에서 z ⇔ (a ∧ b)를 쓰려면 (¬z ∨ a), (¬z ∨ b), (z ∨ ¬a ∨ ¬b)를 모두 넣어라. 두 개만 넣으면 z를 거짓으로 두어 원래 조건을 피해 갈 수 있다.
-보조 변수를 추가한 변환은 원문 변수값마다 적절한 보조 변수값이 존재할 때와 원문 조건이 참일 때가 같은지 확인하라.
+To express z ⇔ (a ∧ b) in SAT, include all of (¬z ∨ a), (¬z ∨ b), and (z ∨ ¬a ∨ ¬b). With just the first two clauses, setting z to false can bypass the intended condition.
+When introducing auxiliary variables, check that for each assignment of the original variables, an appropriate assignment of auxiliary values exists exactly when the original condition holds.
 
-## 4. 더 좋은 해가 있는지 직접 물어라
+## 4. Ask directly whether a better solution exists
 
-최대화 후보 a의 점수가 v라면 **F(x) ∧ f(x)>v**를 검사하라. 최소화에서는 **F(x) ∧ f(x)<v**다.
-동점 해를 반례로 삼지 마라. 모든 최적해를 구하려면 최적값을 확정한 뒤 f(x)=v를 고정해 열거하라.
+For a maximization candidate a with score v, check **F(x) ∧ f(x)>v**. For minimization, check **F(x) ∧ f(x)<v**.
+A counterexample requires a strict improvement. To enumerate all optima, establish the optimal value first, then fix f(x)=v and enumerate the solutions.
 
-1. 원래 제약 F만 넣어 적어도 한 합법해가 존재하는지 확인하라. 원문 자체가 불가능한 경우라면 그것을 결론으로 삼아라.
-2. 후보 a를 대입해 합법성과 v를 독립적으로 검사하라.
-3. “더 좋다” 조건을 추가하고 검사하라. 이전 실험의 임시 제약이 남지 않도록 새 모델을 쓰거나 명확히 제거하라.
-4. sat이면 변수값을 복원하고 원문에서 다시 검사하라. 유효하면 후보를 개선하라.
-5. unsat이면 모델의 범위에서 더 좋은 해가 없다. 2절의 범위 대응을 붙여 원문에 대한 증명을 완성하라.
-6. unknown이나 시간 초과면 현재 후보와 남은 경계만 보고하라. 마지막 로그가 조용하다는 이유로 unsat이라고 해석하지 마라.
+1. Check the original constraints F alone to establish that at least one feasible solution exists. If the original problem is infeasible, report that conclusion.
+2. Substitute candidate a and check feasibility and score v independently.
+3. Add the strict improvement constraint and run the check. Use a fresh model or explicitly remove temporary constraints from previous experiments.
+4. If the result is sat, reconstruct the solution from the variables and check it against the original problem. Use it to improve the candidate if it is valid.
+5. If the result is unsat, the model has no better solution. Use the correspondence from Section 2 to complete the proof for the original problem.
+6. If the result is unknown or the solver times out, report the current candidate and established bounds. A silent log does not establish unsat.
 
-### 바로 실행할 두 모델
+### Two examples you can run
 
-[packing.smt2](../scripts/packing.smt2)는 x+y ≤ 4, x ≤ 2, x,y ≥ 0에서 3x+2y>10인 정수해를 묻는다. 후보 (2,2)를 확인하고 이 식이 unsat이면 10이 최적이다.
-[takeaway.smt2](../scripts/takeaway.smt2)는 1·3·4개를 빼는 게임의 패배 공식과 승패 점화식이 다른 n ≥ 0을 묻는다. 상한 없이 검사한 뒤 매 수 n이 줄어든다는 귀납 논증을 붙인다.
+[packing.smt2](../scripts/packing.smt2) asks whether an integer solution has 3x+2y>10 under x+y ≤ 4, x ≤ 2, and x,y ≥ 0. Verify candidate (2,2). If the formula is unsat, 10 is optimal.
+[takeaway.smt2](../scripts/takeaway.smt2) asks for n ≥ 0 where the losing-position formula for the game of removing 1, 3, or 4 items differs from the win/loss recurrence. Check without an upper bound, then use induction based on n decreasing with each move.
 
 ```bash
 python3 scripts/smt_check.py scripts/packing.smt2
 python3 scripts/smt_check.py scripts/takeaway.smt2
 ```
 
-실행 전이면 출력은 예상 결과로 표시하라. 내장 검사기의 입력은 마지막에 (check-sat) 한 번이 오는 단일 제약 묶음이다. 최적화 명령이나 여러 검사 명령이 필요하면 실제 솔버 API로 호출하라.
-검사기의 정확한 사용법은 [도구 문서](tools.md)를 읽어라. 결과의 의미를 확인하려고 10을 9로 바꾸면 더 좋은 합법해가 나와야 한다.
+Until you have run the checks, label any described output as expected. The included checker accepts a single constraint set ending in one `(check-sat)`. For optimization commands or multiple checks, use the solver API directly.
+See the [tools reference](tools.md) for precise usage. To verify what the result means, change 10 to 9 and check that the solver finds a strictly better feasible solution than the new threshold.
 
-### 공허한 증명과 제한된 탐색을 피하라
+### Avoid vacuous proofs and account for limited search
 
-x ≥ 0과 x < 0을 동시에 가정하면 모든 결론의 반례가 사라진다. unsat이 나온 이유가 원래 제약의 모순인지 “더 좋다” 조건 때문인지 나눠 확인하라.
-100단계까지 실행한 프로그램에 오류가 없다는 bounded model checking은 101단계 이후를 포함하지 않는다. 유한한 전체 길이 상한을 증명하거나 불변식으로 모든 단계를 덮어라.
-정수 무한 범위 식을 양화사 없는 변수의 반례 존재로 바꿀 수 있으면 그렇게 하라. 솔버가 임의의 무한 게임 전략이나 재귀의 종료를 자동으로 해결한다고 가정하지 마라.
+The assumptions x ≥ 0 and x < 0 rule out counterexamples to every conclusion. Determine whether an unsat result comes from contradictory original constraints or from the strict improvement constraint.
+Bounded model checking that finds no program error through step 100 covers only those steps. Prove a finite bound for the full execution or use an invariant that covers every step.
+When possible, reformulate a claim over unbounded integers as a quantifier-free search for a counterexample. Supply separate reasoning for arbitrary infinite-game strategies or termination of recursive procedures.
 
-## 5. 솔버 상태와 경계를 읽어라
+## 5. Interpret solver statuses and bounds
 
-| 결과 | 말할 수 있는 것 | 다음 행동 |
+| Result | Meaning | Next action |
 |---|---|---|
-| SAT | 이 제약을 만족하는 모델이 있다 | 원문으로 해를 복원하고 검사 |
-| UNSAT | 이 제약의 모델이 없다 | 전제 모순과 탐색 범위 누락 점검 |
-| FEASIBLE | 합법해를 하나 찾았다 | 점수와 전역 경계를 따로 기록 |
-| OPTIMAL | 솔버의 종료 기준에서 최적 판정이다 | 허용 gap과 수치 오차 확인, 필요하면 증서 검사 |
-| INFEASIBLE | 작성한 모델에 합법해가 없다 | 원문과 모델 동치, 입력과 제약 방향 확인 |
-| UNKNOWN·중단 | 결론을 내리지 못했다 | 확인된 해와 경계만 활용 |
-| MODEL_INVALID·실행 오류 | 모델이나 실행이 유효하지 않다 | 모델을 고친 뒤 다시 실행 |
+| SAT | A model satisfies the constraints | Reconstruct the solution and check it against the original problem. |
+| UNSAT | No model satisfies the constraints | Check for contradictory assumptions and missing cases in the search space. |
+| FEASIBLE | The solver found a feasible solution | Record its score and the global bound separately. |
+| OPTIMAL | The result meets the solver's stopping criteria for optimality | Check the allowed gap and numerical tolerances. Verify a certificate if needed. |
+| INFEASIBLE | The model has no feasible solution | Check equivalence with the original problem, inputs, and constraint directions. |
+| UNKNOWN or interrupted | The solver reached no conclusion | Use only verified feasible solutions and established bounds. |
+| MODEL_INVALID or execution error | The model or run is invalid | Fix the model and run it again. |
 
-CP-SAT의 공식 상태와 정수 모델 조건은 [공식 가이드](https://developers.google.com/optimization/cp/cp_solver)를 확인하라. 목적함수 gap 제한 등 설정을 바꾸면 종료 해석도 함께 기록하라.
-최대화에서는 합법 후보 ≤ 참 최적값 ≤ 전역 상한이어야 한다. 최소화는 전역 하한 ≤ 참 최적값 ≤ 합법 후보다. 역전되면 점수 방향, 반올림 또는 모델을 의심하라.
-서로 다른 모델이나 스케일에서 나온 경계를 한 구간에 섞지 마라. 현재 분기 한 곳의 경계와 아직 남은 모든 분기의 전역 경계도 구별하라.
+See the [official CP-SAT guide](https://developers.google.com/optimization/cp/cp_solver) for the status definitions and integer-model requirements. Record how settings such as the objective gap limit affect the stopping criteria.
+For maximization, feasible candidate ≤ true optimum ≤ global upper bound. For minimization, global lower bound ≤ true optimum ≤ feasible candidate. If the order is reversed, inspect the objective direction, rounding, or model.
+Use the same model and scale for both bounds of an interval. Distinguish a bound for the current branch from a global bound covering all remaining branches.
 
-UNSAT core는 서로 충돌하는 제약의 일부를 가리킨다. 그 목록 자체가 독립적으로 검증되는 증명 객체는 아니다.
-별도 신뢰 수준이 필요하면 지원 형식의 증명 로그를 독립 검사하거나, 작은 유리수 증서·Lean 정리로 핵심 명제를 확인하라. 솔버 판정과 독립 증서 검사를 각각 기록하라.
+An UNSAT core identifies a subset of jointly inconsistent constraints. Independent verification requires more than that list.
+If you need a different level of assurance, independently check a proof log in a supported format, a small rational certificate, or a Lean theorem for the key claim. Record the solver judgment and the independent certificate check separately.
 
-## 6. LP의 해와 경계를 정확한 수로 확인하라
+## 6. Check LP solutions and bounds with exact arithmetic
 
-최대화 표준형 x ≥ 0, Ax ≤ b, 목표 cᵀx를 보라. 후보 x와 가중치 y가 다음을 만족하는지 각각 검사하라.
+Consider the maximization form x ≥ 0, Ax ≤ b, with objective cᵀx. Check candidate x and weights y separately.
 
-1. x ≥ 0이고 Ax ≤ b다.
-2. y ≥ 0이고 Aᵀy ≥ c다.
-3. 후보 cᵀx와 경계 bᵀy를 계산하라. 같으면 [약한 쌍대성](proof.md)에 의해 최적이다.
+1. Check x ≥ 0 and Ax ≤ b.
+2. Check y ≥ 0 and Aᵀy ≥ c.
+3. Compute the candidate value cᵀx and the bound bᵀy. Equality proves optimality by [weak duality](proof.md).
 
-내장 opt.py의 lp 모드는 표준형의 x와 y를 분수로 검사한다. 자유 변수 z는 z⁺−z⁻로 바꾸고 두 변수는 음이 아니게 하라. 등식은 두 부등식으로 바꿀 수 있다. 변환 후 목적값과 차원을 다시 확인하라.
-모든 목적값이 정수임을 증명했다면 최대화의 정확한 상한 10.7을 10으로 내릴 수 있다. 일부 변수만 정수거나 계수가 분수라면 같은 반올림이 가능한지 먼저 증명하라.
-부동소수점 y를 분수로 복원한 뒤 부등식 하나라도 위반하면 증서가 아니다. “오차가 작다”는 말만으로 exact를 붙이지 마라.
+The `lp` mode in the included `opt.py` checks x and y for this form using rational arithmetic. Replace a free variable z with z⁺−z⁻, where both variables are nonnegative. You can split an equality into two inequalities. Recheck the objective and dimensions after the transformation.
+If you prove that every objective value is integral, you can round an exact maximization upper bound of 10.7 down to 10. If only some variables are integral or coefficients are fractional, prove that the rounding is valid before applying it.
+After reconstructing a rational y from floating-point values, require every inequality to hold. A small reported error alone does not justify the `exact` label.
 
-### 불가능의 증서
+### Certify infeasibility
 
-실수 자유 변수에 대한 Ax ≤ b를 생각하라. y ≥ 0, yᵀA=0, yᵀb<0인 가중치를 찾으면 제약을 더해 0 ≤ 음수를 얻으므로 불가능이다. 이것이 Farkas 증서의 한 형태다.
-예를 들어 x ≤ 1과 −x ≤ −2를 각각 1배 해 더하면 0 ≤ −1이다. x ≥ 0 같은 범위도 필요하면 −x ≤ 0 행으로 포함하라.
-불가능인 정수 모델이 LP 완화에서는 가능할 수 있다. LP 불가능 증서를 찾지 못했다고 정수해가 존재한다고 결론 내리지 마라.
+Consider Ax ≤ b with free real variables. If you find weights y ≥ 0 such that yᵀA=0 and yᵀb<0, the weighted sum of constraints gives 0 ≤ a negative number. This is one form of a Farkas certificate.
+For example, adding x ≤ 1 and −x ≤ −2 with weight 1 each gives 0 ≤ −1. Include bounds when needed, such as writing x ≥ 0 as the row −x ≤ 0.
+An infeasible integer model may have a feasible LP relaxation. Establish integer feasibility separately if an LP infeasibility certificate is unavailable.
 
-## 7. 정수 선택과 조건부 제약을 정확하게 만들어라
+## 7. Encode integer choices and conditional constraints accurately
 
-- 물건 선택은 0·1 변수로 두고, “많아야 하나”, “정확히 하나”, “적어도 하나”를 각각 합 ≤1, =1, ≥1로 적어라.
-- 순서·자원 제약은 허용되는 시작과 종료를 정확히 정의하라. 종료 시각에 다른 작업을 시작할 수 있으면 반열린 구간 [시작,끝)을 쓰는 모델인지 확인하라.
-- AllDifferent, NoOverlap 등 전용 제약을 쓸 때는 선택되지 않은 작업의 처리와 조건부 지원 여부를 해당 버전 문서에서 확인하라.
-- 유리수 계수를 정수로 바꿀 때는 공통분모를 곱해 같은 부등식을 유지하라. 단순히 소수점 이하를 버리면 다른 문제가 된다. 스케일이 커지면 솔버의 정수 범위를 점검하라.
+- Use 0–1 variables to select items. Express “at most one,” “exactly one,” and “at least one” as sum ≤1, =1, and ≥1, respectively.
+- Define allowed start and end times precisely for ordering and resource constraints. If another job may start at the previous job's end time, check that the model uses half-open intervals [start,end).
+- When using specialized constraints such as AllDifferent or NoOverlap, consult the documentation for the installed version on optional jobs and conditional support.
+- When converting rational coefficients to integers, multiply by a common denominator to preserve the inequality. Truncating decimals changes the problem. Check the solver's integer range after rescaling.
 
-### big-M을 숫자로 구하라
+### Derive a numerical big-M constant
 
-0 ≤ x ≤ 10이고 b∈{0,1}에서 b=1일 때만 x ≤ 3을 요구한다면 x ≤ 3+7(1−b)로 쓸 수 있다.
-b=0이면 x ≤ 10이 되어 원래 범위 이상으로 막지 않고, b=1이면 x ≤ 3이 된다. M=7의 근거가 상한 10이다.
-M=2이면 b=0에서도 x ≤ 5가 되어 합법해를 잃는다. 무작정 매우 큰 수를 쓰면 완화가 약해지고 부동소수점 오차 영향도 커질 수 있다. 가능한 tight bound나 indicator 제약을 검토하라.
-정수성·허용 오차와 스케일 문제는 [Gurobi의 수치 문서](https://docs.gurobi.com/projects/optimizer/en/current/concepts/numericguide/tolerances_scaling.html)를 참고하라.
+Suppose 0 ≤ x ≤ 10 and b∈{0,1}, and x ≤ 3 is required only when b=1. Write x ≤ 3+7(1−b).
+For b=0, this gives x ≤ 10, preserving the full original range. For b=1 it gives x ≤ 3. The original upper bound of 10 justifies M=7.
+With M=2, the model imposes x ≤ 5 even when b=0, losing feasible solutions. An unnecessarily large M can weaken the relaxation and increase the effect of floating-point errors. Consider a tight bound or an indicator constraint where available.
+See [Gurobi's numerical documentation](https://docs.gurobi.com/projects/optimizer/en/current/concepts/numericguide/tolerances_scaling.html) for integrality, tolerances, and scaling issues.
 
-분기 한정에서 더 나은 해를 찾았다고 미처 보지 않은 가지가 사라지지는 않는다. 완료 판정, 남은 경계, 종료 이유를 함께 남겨라.
-전역 상하한이 닿지 않으면 더 강한 완화, 유효한 절단식, 변수 순서, warm start로 개선을 시도하라. 절단식을 넣기 전에 모든 원문 해에서 참임을 증명하라.
+Finding a better candidate in branch and bound still leaves unexplored branches to account for. Record the completion status, remaining bound, and stopping reason together.
+If the global lower and upper bounds differ, try a stronger relaxation, valid cuts, variable ordering, or a warm start. Prove that each cut holds for all original solutions before adding it.
 
-## 8. 실수·다목표·반복 검증
+## 8. Real-valued, multiobjective, and iterative verification
 
-- 실수 최대화에서 x<1의 해 0.999를 찾았어도 최대값을 얻은 것이 아니다. [Z3 최적화 문서](https://microsoft.github.io/z3guide/docs/optimization/arithmeticaloptimization/)의 무한 경계와 엄격한 부등식 처리를 확인하라.
-- 비선형 문제의 지역 솔버가 멈췄다는 사실은 전역 최적성 증명이 아니다. 볼록성, 전역 경계, 구간 계산, 문제별 부등식 중 실제 근거를 제시하라.
-- 사전식 목적은 첫 목적의 최적값 v₁을 확정하고 그 값을 유지한 상태에서 둘째를 풀어라. 두 목적의 방향을 맞춘 뒤 M·f₁+f₂로 바꾸려면 첫 목적의 서로 다른 값 사이 최소 양의 간격 Δ와 둘째 목적의 전체 변동폭 R을 구하고 MΔ>R를 증명하라. 첫 목적이 정수이면 Δ=1을 쓸 수 있다. 연속값이면 양의 최소 간격이나 충분한 유한 M이 없을 수 있으니 순차 최적화를 사용하라.
-- Pareto 최적성을 증명하려면 모든 목적에서 같거나 좋고 적어도 하나에서 더 좋은 해가 없음을 검사하라. 양의 가중합의 해가 모든 Pareto 해를 열거해 주는 것은 아니다.
-- 상대나 미지의 입력에 맞는 전략을 만들 때는 후보 생성과 반례 탐색을 번갈아 할 수 있다. 반례를 제약에 추가하고 새 후보를 구하라.
-- 이 반복에서 제한한 전략 표현을 모두 소진해도 더 넓은 전략 공간에 대한 불가능이 자동으로 증명되지 않는다. 유한 후보 공간 또는 종료 근거가 없으면 반복 자체의 완결성도 보장하지 마라.
+- In real-valued maximization under x<1, the feasible point 0.999 does not attain a maximum. See the [Z3 optimization documentation](https://microsoft.github.io/z3guide/docs/optimization/arithmeticaloptimization/) for unbounded objectives and strict inequalities.
+- To prove a nonlinear local solver's result is globally optimal, provide evidence such as convexity, a global bound, interval arithmetic, or a problem-specific inequality. The solver's stopping condition alone is insufficient.
+- For a lexicographic objective, establish the first objective's optimum v₁ and hold it fixed while optimizing the second. Before replacing the two objectives with M·f₁+f₂, align their optimization directions, find the smallest positive gap Δ between distinct values of the first objective, and bound the total range R of the second. Prove MΔ>R. With an integer first objective, you can use Δ=1. A continuous objective may have no smallest positive gap or sufficient finite M, so use sequential optimization in that case.
+- To prove Pareto optimality, rule out a solution that is at least as good on every objective and better on at least one. Positive weighted sums may miss some Pareto-optimal solutions.
+- For strategies facing an opponent or unknown input, you can alternate between generating a candidate and searching for a counterexample. Add each counterexample to the constraints and find another candidate.
+- Exhausting a restricted class of strategies establishes infeasibility only in that class. To guarantee that the iterative procedure completes, justify termination, for example by establishing a finite candidate space.
 
-## 확인할 원자료
+## Primary sources
 
-- [Programming Z3](https://theory.stanford.edu/~nikolaj/programmingz3.html)에서 모델, 가정, core, proof, bounded model checking을 확인하라.
-- [SMT-LIB Ints](https://smt-lib.org/theories-Ints.shtml)에서 div·mod의 정확한 의미를 확인하라.
-- [Boyd와 Vandenberghe의 교재](https://web.stanford.edu/~boyd/cvxbook/)에서 쌍대성과 Farkas 증서의 적용 조건을 확인하라.
+- [Programming Z3](https://theory.stanford.edu/~nikolaj/programmingz3.html) covers models, assumptions, unsatisfiable cores, proofs, and bounded model checking.
+- [SMT-LIB Ints](https://smt-lib.org/theories-Ints.shtml) specifies the exact semantics of div and mod.
+- [Boyd and Vandenberghe's textbook](https://web.stanford.edu/~boyd/cvxbook/) describes the assumptions for duality and Farkas certificates.

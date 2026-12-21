@@ -1,174 +1,174 @@
-# 최적성 주장을 작은 증명으로 나누기
+# Breaking an optimality claim into smaller proofs
 
-## 목차
+## Contents
 
-1. 증명할 문장 고정
-2. 존재와 종료 확인
-3. 상황별 증명 선택
-4. 귀납법과 반복문의 불변식
-5. 생략과 변환의 정당성
-6. 상한과 하한을 맞추기
-7. 게임과 정보의 양화사
-8. 근사 보장과 결론
+1. State the proposition
+2. Check existence and termination
+3. Choose a proof technique
+4. Induction and loop invariants
+5. Justify reductions and transformations
+6. Match upper and lower bounds
+7. Quantifiers in games and under uncertainty
+8. Approximation guarantees and conclusions
 
-## 1. 증명할 문장부터 고정하라
+## 1. State exactly what you want to prove
 
-기호를 말로 읽어라. ∀는 “모든”, ∃는 “하나 이상 있다”, ¬는 “아니다”, ∧는 “그리고”, ⇒는 “이면”, ⇔는 “두 방향 모두 성립”이다.
-입력 I의 합법적인 해를 Fᵢ(x), 해 x의 점수를 fᵢ(x)로 적어라. 입력 하나를 다룰 때는 아래첨자 I를 생략해라.
+Read the symbols in words. ∀ means “for every,” ∃ means “there exists,” ¬ means “negation,” ∧ means “and,” ⇒ means “implies,” and ⇔ means “if and only if.”
+Write Fᵢ(x) for feasibility of x on input I and fᵢ(x) for its score. For a single input, drop the subscript.
 
-| 사용하려는 말 | 실제로 보여야 하는 조건 |
+| Claim | What you need to show |
 |---|---|
-| a가 가능한 해다 | F(a) |
-| a가 최대다 | F(a) ∧ ∀x (F(x) ⇒ f(x) ≤ f(a)) |
-| a가 최소다 | F(a) ∧ ∀x (F(x) ⇒ f(x) ≥ f(a)) |
-| 최적값은 v다 | 그 값의 합법해가 존재하고 모든 합법해가 v보다 좋지 않다 |
-| 최적해가 유일하다 | 최적성에 더해 같은 최적값을 얻는 모든 해가 a와 같다 |
-| 알고리즘이 항상 맞는다 | 모든 허용 입력에서 종료하고 올바른 해나 불가능 판정을 낸다 |
+| a is feasible | F(a) |
+| a maximizes the objective | F(a) ∧ ∀x (F(x) ⇒ f(x) ≤ f(a)) |
+| a minimizes the objective | F(a) ∧ ∀x (F(x) ⇒ f(x) ≥ f(a)) |
+| The optimal value is v | A feasible solution attains v, and every feasible value is at least as bad as v |
+| The optimum is unique | a is optimal, and every solution with the same optimal value equals a |
+| The algorithm is always correct | It terminates on every admissible input and returns a correct solution or correctly reports infeasibility |
 
-1. 변수의 범위와 단위를 써라. “물건의 개수”와 “물건의 분할 가능한 양”은 다른 해 공간이다.
-2. 경계, 동점, 반올림 시점과 중간에 얻은 보상도 목적함수에 넣어라.
-3. 후보 a를 원래 규칙으로 검사하라. 목표 점수가 좋아도 불법이면 후보가 아니다.
-4. a보다 좋은 합법해를 하나 찾으면 최적성은 반박된다. 진짜 최적값을 먼저 알 필요가 없다.
-5. 단일 입력의 증명과 알고리즘 전체의 증명을 구별하라. 10만 개 입력에 성공해도 임의의 입력 I에 대한 증명이 자동으로 생기지 않는다.
+1. State the ranges and units of the variables. Counting items and measuring a divisible quantity give different feasible spaces.
+2. Account for boundary cases, ties, rounding points, and intermediate rewards in the objective.
+3. Check candidate a against the original rules. Feasibility is required regardless of the score.
+4. A single better feasible solution refutes optimality of a, regardless of the true optimal value.
+5. Separate a proof for one input from a proof for the whole algorithm. Success on 100,000 inputs covers those cases. The universal claim needs an argument for arbitrary I.
 
-**예를 들어라.** 최소 비용 후보가 39인데 같은 입력의 합법해가 33이면 39는 최적이 아니다. 후보가 33이어도 32가 불가능하다는 근거를 더 찾아야 한다.
+For example, a feasible solution with cost 33 refutes a claimed minimum of 39 on the same input. To prove that 33 is optimal, you still need to rule out better values, such as 32.
 
-## 2. 해가 존재하고 계산이 끝나는지 확인하라
+## 2. Check that a solution exists and the computation terminates
 
-- 합법해가 없으면 최댓값이나 최솟값을 출력하는 대신 문제의 불가능 처리 규칙을 따라라.
-- 유한하고 비어 있지 않은 해 집합에서 실수 점수는 최댓값과 최솟값을 가진다. 유한 집합임을 만드는 모든 제한을 보존하라.
-- 무한 집합에서는 상한과 달성 가능한 최댓값을 구별하라. 0 ≤ x < 1에서 x의 상한은 1이지만 1을 고를 수 없다.
-- 끝없이 좋아질 수 있으면 유한한 최적값이 없다. 예를 들어 x ≥ 0에서 x를 최대화하면 상한이 없다.
-- 연속함수의 최댓값 존재를 쓰려면 정의역이 비어 있지 않고 닫히고 유계인 등의 적용 조건을 확인하라. 엄격한 부등식으로 경계를 빼면 조건이 깨질 수 있다.
-- 재귀에서는 매번 줄어드는 음이 아닌 정수나 사전식으로 줄어드는 튜플을 찾아라. 배열 길이, 미결정 변수 수, 남은 돌 수가 예다.
-- 반복문에서는 종료량이 줄고, 0 아래로 내려가지 않으며, 종료량을 줄이지 않는 무한 반복이 없는지 보여라.
-- 종료 보장과 시간 제한은 별도다. 2ⁿ번 후 끝나는 코드는 큰 n에서 시간 초과할 수 있다.
-- 확률 과정에서는 거의 확실한 종료와 유한 기대 실행 시간을 구별하라. 종료 확률이 1이어도 평균 소요 시간이 무한할 수 있다.
+- If no feasible solution exists, follow the problem's rules for reporting infeasibility.
+- A real-valued objective on a nonempty finite feasible set attains both a maximum and a minimum. Preserve the restrictions that make the set finite.
+- On infinite sets, distinguish a supremum from an attained maximum. On 0 ≤ x < 1, the supremum of x is 1 and every feasible x lies below it.
+- If the objective can improve without bound, there is no finite optimum. For example, maximizing x subject to x ≥ 0 is unbounded.
+- To use an existence theorem for a continuous function's maximum, check its hypotheses, such as a nonempty, closed, bounded domain. A strict inequality may exclude a boundary point required by the theorem.
+- For recursion, find a nonnegative integer measure that decreases in each call, or a tuple that decreases lexicographically. Examples include array length, the number of undecided variables, and the number of remaining stones.
+- For a loop, show that the termination measure decreases, stays nonnegative, and cannot be held constant through infinitely many iterations.
+- Justify termination and time complexity separately. Code that stops after 2ⁿ steps may exceed the time limit for large n.
+- For stochastic processes, distinguish almost-sure termination from finite expected running time. A process can stop with probability 1 while having infinite expected running time.
 
-## 3. 문제의 모양으로 증명법을 골라라
+## 3. Choose a proof technique based on the structure
 
-| 발견한 구조 | 시작할 증명 | 가장 먼저 찾아볼 반례 |
+| Observed structure | Proof to try | Counterexample to look for first |
 |---|---|---|
-| 해가 적다 | 모든 경우 열거와 생성기의 완전성 | 생성에서 빠진 경계·대칭·순서 |
-| 현재 답이 작은 문제 답에 의존한다 | 강한 귀납법과 DP 전이 | 다른 과거가 같은 상태에 합쳐진 경우 |
-| 가장 좋은 선택을 먼저 한다 | 교환 논증 또는 앞서 나감 증명 | 가중치·전체 개수·미래 제약이 바뀌는 경우 |
-| 탐색 가지를 버린다 | 해당 가지의 엄밀한 상한·하한 | 추정치를 경계로 사용한 경우 |
-| 같은 판이나 해를 하나로 합친다 | 상태 대응과 점수 보존 | 이동 복원 또는 숨은 정보가 달라지는 경우 |
-| 복잡한 문제를 다른 문제로 바꾼다 | 해 변환과 목적값 관계 | 되돌릴 수 없는 솔버 해 |
-| 미분 가능한 식을 최소화한다 | 볼록성과 최적성 조건 | 비볼록 문제의 다른 골짜기 |
-| 점수의 한계를 따로 구할 수 있다 | 후보와 같은 값의 증서 | 경계 부등호나 정수 반올림 방향 |
+| There are few solutions | Exhaustive enumeration and completeness of the generator | A missed boundary case, symmetry, or ordering |
+| The current answer depends on answers to smaller problems | Strong induction and DP transitions | Different histories merged into the same state |
+| The algorithm takes the best-looking choice first | An exchange argument or a greedy stays-ahead proof | A change in weights, total count, or future constraints |
+| The search prunes a branch | A rigorous upper or lower bound for that branch | An estimate used as a certified bound |
+| Equivalent boards or solutions are merged | State correspondence and score preservation | A difference in move reconstruction or hidden information |
+| A complex problem is reduced to another problem | A solution mapping and a relationship between objectives | A solver result that cannot be mapped back |
+| A differentiable function is minimized | Convexity and optimality conditions | Another basin in a nonconvex problem |
+| A bound on the score can be computed separately | A certificate that matches the candidate's value | A reversed inequality or incorrect integer rounding direction |
 
-한 방법에서 막히면 실패한 조건을 적고 다른 방법으로 옮겨라. 증명되지 않은 성질을 편의상 가정하지 마라.
+If a method gets stuck, record which hypothesis failed and try another technique. Justify each property before relying on it.
 
-### 교환 논증을 네 문장으로 써라
+### Write an exchange argument in four sentences
 
-1. “임의의 최적해 O를 고른다.”
-2. “O의 선택 하나를 알고리즘이 고른 g로 바꾼 O′를 만든다.”
-3. “O′는 모든 제약을 지키고 점수가 나빠지지 않는다.”
-4. “이 선택을 고정한 남은 문제에 같은 주장을 적용한다.”
+1. “Choose an arbitrary optimal solution O.”
+2. “Construct O′ by replacing one choice in O with the algorithm's choice g.”
+3. “O′ satisfies every constraint and its objective value is at least as good.”
+4. “Fix this choice and apply the same argument to the remaining problem.”
 
-끝 시각이 빠른 회의를 먼저 고르면 이후 회의를 막지 않아 개수 최대화를 증명할 수 있다. 회의마다 보상이 다르면 개수가 같아도 점수가 달라진다. 교환 후 목적값까지 비교하라.
+In interval scheduling, choosing the meeting that finishes earliest leaves at least as much room for later meetings. This proves that the greedy method maximizes the number of meetings. With different rewards per meeting, equally many meetings can have different scores. Compare the objective values after the exchange.
 
-## 4. 귀납법과 불변식을 빠짐없이 채워라
+## 4. Fill in every part of the induction or invariant
 
-### DP와 재귀
+### DP and recursion
 
-1. 상태의 뜻을 한 문장으로 정하라. “앞 i개 물건으로 정확히 무게 w를 만들 때 최고 가치”처럼 제한과 최적화 대상을 모두 써라.
-2. 가장 작은 상태의 정답을 직접 확인하라. 불가능 상태와 가치 0인 가능 상태를 구별하라.
-3. 현재 최적해의 마지막 선택을 떼어 직전 상태가 어디인지 정하라. 점화식이 그 선택을 반드시 포함해야 한다.
-4. 점화식이 제시한 각 선택도 원래 규칙을 지키는 해로 조립됨을 보여라. 3번과 함께 두 방향을 완성하라.
-5. 모든 직전 상태가 먼저 계산되거나 재귀의 종료량이 작아짐을 보여라.
-6. 값만 구했다면 그 값을 달성하는 선택을 복원할 수 있는지도 확인하라. 존재 증명만 요구되면 복원 알고리즘이 필수는 아니다.
+1. Define the state in one sentence. For example, “the maximum value at exactly weight w using the first i items” specifies both the constraints and the objective.
+2. Check the smallest states directly. Keep an infeasible state distinct from a feasible state worth zero.
+3. Remove the final choice of a current optimal solution to identify its predecessor state. Show that the recurrence includes that choice.
+4. Show that every option in the recurrence assembles into a solution that obeys the original rules. Together with step 3, this proves both directions.
+5. Show that every predecessor is computed first or that the termination measure decreases on each recursive call.
+6. If you computed only the value, check whether you can reconstruct choices attaining it. A proof of existence alone can suffice when that is all the problem asks for.
 
-### 반복문
+### Loops
 
-“반복 시작 직전에 참인 문장”을 불변식으로 써라. 다음 세 단계가 모두 필요하다.
+State an invariant that holds immediately before each iteration. Prove all three steps.
 
-- **초기화**에서 그 문장이 참이다.
-- **유지**에서 본문을 한 번 실행한 뒤에도 참이다.
-- **종료**에서 불변식과 종료 조건을 합치면 원하는 결론이 나온다.
+- **Initialization.** The statement holds before the first iteration.
+- **Preservation.** One execution of the loop body preserves it.
+- **Termination.** The invariant and the exit condition imply the desired conclusion.
 
-예를 들어 이분탐색에서 정수 판정 P가 참에서 거짓으로 한 번만 바뀐다면 P(lo)는 참, P(hi)는 거짓을 유지하라. hi−lo=1이면 lo가 마지막 참이다. mid 계산과 갱신이 간격을 반드시 줄여야 한다. 입력에 참 또는 거짓인 경계가 없을 수 있는지도 따로 처리하라.
+For example, in a binary search where an integer predicate P changes once from true to false, maintain P(lo) true and P(hi) false. When hi−lo=1, lo is the last true position. The midpoint calculation and update must always shrink the interval. Handle inputs for which a true or false endpoint is missing.
 
-### 구현과 연결
+### Connection to the implementation
 
-수학의 무한 정수와 C++ 정수형은 범위가 다르다. 합·곱·거리의 최대 절댓값을 계산해 중간 연산부터 안전하게 하라. Python 정수로 검증한 공식을 좁은 정수형 코드가 그대로 구현한다고 가정하지 마라.
-배열 경계, 초기 불가능값, 갱신 순서, 동점 비교가 정의와 같은지 점검하라. 수학 정리만 증명한 경우 제출 코드의 검증 범위도 따로 밝혀라.
+Mathematical integers are unbounded, while C++ integer types have finite ranges. Calculate the largest absolute values of sums, products, and distances, including intermediate results. When moving a formula tested with Python integers to a narrower type, verify those ranges again.
+Check array bounds, initial infeasible values, update order, and tie handling against the definitions. If you proved only the mathematical theorem, state which parts of the submitted code you verified separately.
 
-## 5. 상태나 선택을 줄일 때 증명하라
+## 5. Justify reductions in states or choices
 
-### 상태 압축
+### State compression
 
-1. 원래 상태 s를 대표 상태 C(s)로 보내는 규칙을 적어라.
-2. 같은 대표 상태에 들어오는 두 상태에서 미래 합법수와 추가 점수가 어떻게 대응하는지 보여라.
-3. 어떤 원래 수든 대표의 수로 대응되고, 사용할 대표 수를 원래 상태에서 실행할 수 있어야 한다.
-4. 종료 보상과 차례를 보존하라. 확률이 있으면 대표 상태별로 가는 확률도 보존하라.
-5. 숨은 정보가 있으면 플레이어가 구분할 수 없는 상태에서 대표화를 통해 새 정보를 얻지 않는지 확인하라.
+1. State the rule mapping an original state s to its representative C(s).
+2. For two states with the same representative, show how future legal moves and incremental scores correspond.
+3. Map every original move to a representative move, and show how each representative move you use can be played in the original state.
+4. Preserve terminal payoffs and whose turn it is. For stochastic transitions, preserve the probability assigned to each representative successor.
+5. If there is hidden information, check that the representation reveals no new information to a player who could not distinguish the original states.
 
-좌우 대칭인 판을 합쳤다면 추천 수를 원래 좌표로 되돌려라. 현재 합계가 같더라도 남은 물건이 다르면 일반적으로 같은 배낭 상태가 아니다.
-게임에서 양쪽이 서로의 모든 수에 대응하고 보상도 일치하면 같은 미래를 가진다는 양방향 대응을 사용할 수 있다. 한쪽 방향만 보이면 값의 같음 대신 어느 쪽 경계가 보장되는지 따져라.
+If you merge mirror images of a board, map the recommended move back to the original coordinates. In a knapsack problem, two states with the same current total can have different futures if different items remain.
+In games, a two-way correspondence that matches every move of either player and preserves the payoff can establish that two states have the same future. A one-way correspondence may establish a bound. Check its direction.
 
-### 지배와 가지치기
+### Dominance and pruning
 
-- 상태 a가 b보다 좋다고 버리려면 b에서 가능한 모든 후속 선택을 a에서도 실행하고 최종 점수가 항상 같거나 좋아야 한다.
-- 최대화에서 그 가지의 모든 완성해 점수가 U 이하이고 이미 합법해 B를 얻었다면 U ≤ B인 가지는 최적해 하나를 찾을 때 버릴 수 있다.
-- 최적해 개수나 모든 전략을 요구하면 동점 가지를 지우지 마라. 일반합 게임에서 약하게 지배되는 전략 삭제는 균형을 없앨 수 있다.
-- 선택 몇 개를 탐색하지 않은 이유가 시간 예산뿐이면 그 부분에 대한 최적성은 미증명이다.
+- To discard state b because a dominates it, show that every continuation from b is possible from a and the final score is at least as good.
+- In maximization, if every completion of a branch scores at most U and a feasible solution with score B is already known, prune the branch when U ≤ B if you need only one optimal solution.
+- Keep tied branches when counting optimal solutions or listing all optimal strategies. In general-sum games, deleting weakly dominated strategies can remove equilibria.
+- A time budget can leave branches unexplored. Optimality for those branches remains unproved until you establish a bound or examine them.
 
-### 다른 문제로 변환
+### Reduction to another problem
 
-합법해 변환, 목적값 관계, 역변환을 각각 적어라. 원문 해 하나를 놓치면 실제 최적값보다 나쁜 답을 낼 수 있고, 원문에 없는 해를 허용하면 실제로 달성할 수 없는 점수를 낼 수 있다.
-정확한 같은 문제로 바꿀 때는 양방향을 보여라. 경계만 필요하면 한 방향으로 충분할 수 있다. 최대화에서 원래 해 집합을 넓힌 완화 문제는 원래 최적값의 상한을 준다.
+Write down the mapping of feasible solutions, the relationship between objective values, and the reverse mapping. Omitting an original feasible solution can produce a value worse than the true optimum. Admitting an extra solution can produce a value that the original problem cannot attain.
+Prove both directions for an exact reduction. One direction may suffice for a bound. In maximization, a relaxation that expands the original feasible set gives an upper bound on the original optimum.
 
-## 6. 상한과 하한을 맞춰라
+## 6. Match lower and upper bounds
 
-최대화에서는 합법해의 점수가 하한 L, 모든 합법해가 못 넘는 수가 상한 U다. 최소화에서는 합법해가 U, 그보다 항상 작거나 같은 수가 L이다. L=U이면 그 입력의 최적성 증명이 끝난다.
+For maximization, the value of a feasible solution is a lower bound L, and a value that bounds every feasible score from above is an upper bound U. For minimization, a feasible solution gives U, and a value no greater than any feasible cost gives L. Equality L=U proves optimality for the input.
 
-### 제약을 더하는 예
+### Example of combining constraints
 
-음이 아닌 정수 x,y에서 x+y ≤ 4, x ≤ 2이고 3x+2y를 최대화하라.
-후보 (2,2)는 10점을 얻는다. 어느 합법해도 3x+2y=2(x+y)+x ≤ 2×4+2=10이다.
-가중치가 떠오르지 않으면 y의 계수 2를 먼저 맞춰 x+y ≤ 4를 2배 하고, 부족한 x 하나를 x ≤ 2에서 가져와라.
+Maximize 3x+2y for nonnegative integers x,y subject to x+y ≤ 4 and x ≤ 2.
+Candidate (2,2) scores 10. For every feasible pair, 3x+2y=2(x+y)+x ≤ 2×4+2=10.
+To find the weights, start with the coefficient 2 of y and multiply x+y ≤ 4 by 2. Take the remaining x from x ≤ 2.
 
-일반형에서도 같은 일을 하라. 최대화가 x ≥ 0, Ax ≤ b, 점수 cᵀx라면 y ≥ 0, Aᵀy ≥ c인 가중치를 찾아라.
-그러면 cᵀx ≤ yᵀAx ≤ yᵀb다. 후보 값과 yᵀb가 같으면 최적이다. 강한 쌍대성 정리를 사용하지 않아도 이 부등식 자체는 직접 확인할 수 있다.
-최소화가 x ≥ 0, Ax ≥ b이면 y ≥ 0, Aᵀy ≤ c를 써서 yᵀb ≤ yᵀAx ≤ cᵀx를 얻어라.
+Do the same in the general case. To maximize cᵀx subject to x ≥ 0 and Ax ≤ b, find weights y ≥ 0 with Aᵀy ≥ c.
+Then cᵀx ≤ yᵀAx ≤ yᵀb. If the candidate value equals yᵀb, it is optimal. The inequality itself can be checked directly using weak duality.
+For minimization with x ≥ 0 and Ax ≥ b, use y ≥ 0 and Aᵀy ≤ c to obtain yᵀb ≤ yᵀAx ≤ cᵀx.
 
-| 문제 | 가능한 해의 증거 | 반대쪽 경계의 증거 |
+| Problem | Feasibility witness | Certificate for the opposite bound |
 |---|---|---|
-| 최단경로 | 길이 d의 실제 경로 | 모든 간선에서 h(v)−h(u) ≤ w(u,v), 도착·출발 h 차이가 d |
-| 최대 유량 | 용량과 보존을 지키는 유량 | 같은 용량의 시작·도착 분리 컷 |
-| 최소 비용 배정 | 실제 일대일 배정 | 비용 이하인 행·열 잠재값의 합 |
-| 행렬 게임 | 확률분포 p로 보장하는 최소 기대값 | 상대 분포 q를 이겨 얻을 수 있는 최대 기대값 |
+| Shortest path | An actual path of length d | h(v)−h(u) ≤ w(u,v) for every edge, with a terminal-to-source potential difference of d |
+| Maximum flow | A flow satisfying capacities and flow conservation | A cut separating source and sink with capacity equal to the flow value |
+| Minimum-cost assignment | An actual one-to-one assignment | The sum of row and column potentials whose pairwise sums are bounded above by the costs |
+| Matrix game | The minimum expected payoff guaranteed by distribution p | The maximum expected payoff attainable against the opponent's distribution q |
 
-증서는 탐색 과정과 독립적으로 재검산하라. 수치 솔버가 가중치를 제시하면 정확한 분수 또는 엄밀한 오차 경계로 검산하라. [솔버 모델](solver-modeling.md)과 [실행 도구](tools.md)를 사용하라.
+Check the certificate independently of the search procedure. When a numerical solver supplies weights, verify them with exact rational arithmetic or rigorous error bounds. See [solver modeling](solver-modeling.md) and [verification tools](tools.md).
 
-## 7. 게임과 불확실성의 양화사 순서를 지켜라
+## 7. Keep the quantifier order in games and under uncertainty
 
-σ는 내 전략 전체, τ는 상대 전략 전체다. 전략은 각자 알 수 있는 이력마다 행동이나 행동 분포를 정한다. U(σ,τ)는 내 보상이며 우연이 있으면 어떤 기대값인지 적어라.
+Let σ be your entire strategy and τ the opponent's entire strategy. A strategy maps each observable history to an action or a distribution over actions. Let U(σ,τ) be your payoff. If chance is involved, specify the expectation you use.
 
-- “어떤 상대에게도 v 이상 보장한다”는 ∃σ ∀τ U(σ,τ) ≥ v다.
-- ∀τ ∃σ는 상대 전략에 따라 다른 대응을 고를 수 있다는 더 약한 주장이다. 상대의 미래나 숨은 정보까지 미리 아는 정책으로 바꾸지 마라.
-- 내 전략 σ₀와 상대 전략 τ₀가 모든 상대·모든 나의 전략에 대해 각각 U(σ₀,τ) ≥ v와 U(σ,τ₀) ≤ v를 만족하면 v가 최적이다.
-- 유한 행렬 게임의 혼합전략에서는 각 순수 행동에 대한 기대값만 검사하면 모든 혼합도 검사한 셈이다. 혼합의 보상은 이 값들의 가중평균이기 때문이다.
-- 무한 전략 공간에서는 최악의 상대가 실제로 존재하지 않을 수 있다. 상한을 위해 필요한 것은 모든 σ에 대해 infτ U(σ,τ) ≤ v라는 조건이다. 이 경우 임의의 ε>0마다 v+ε 이하로 만드는 τ를 보이는 형태를 검토하라.
-- 일반합 내시균형에서는 다른 사람들을 고정하고 한 사람만 바꿔 이득을 볼 수 없는지 검사하라. 총점 최대화나 모든 부분게임의 균형은 추가 요구다.
-- 미지의 상황 ω가 공개되기 전에 해를 고르면 ∃x ∀ω, 공개된 후 고르면 ∀ω ∃x다. 일부 정보만 보이면 그 관측에만 의존하는 정책을 변수로 삼아라.
+- “I can guarantee at least v against any opponent” means ∃σ ∀τ U(σ,τ) ≥ v.
+- ∀τ ∃σ is a weaker claim that allows a different response to each opponent strategy. Require executable policies to use only information they can observe, including when choosing a response.
+- If your strategy σ₀ satisfies U(σ₀,τ) ≥ v for all τ and the opponent's strategy τ₀ satisfies U(σ,τ₀) ≤ v for all σ, then v is the optimal value.
+- In a finite matrix game, checking expected payoffs against all pure actions suffices to check all mixed actions. A mixture's payoff is a weighted average of those values.
+- In an infinite strategy space, the worst opponent may fail to attain the infimum. The upper bound requires infτ U(σ,τ) ≤ v for every σ. One way to prove this is to exhibit a τ with payoff at most v+ε for each ε>0.
+- For a general-sum Nash equilibrium, hold all other strategies fixed and check for a profitable deviation by one player. Maximizing total payoff and requiring equilibrium in every subgame are separate conditions.
+- If you choose a solution before the unknown situation ω is revealed, the quantifiers are ∃x ∀ω. If you choose after revelation, they are ∀ω ∃x. If only part of the information is visible, optimize over policies that depend only on those observations.
 
-**승패 점화식 예**에서 P(s)를 현재 차례가 지는 상태라고 하라. 항상 종료하고 무승부가 없으며 차례가 교대하고 막히면 지는 게임이면 P(s) ⇔ ∀t∈다음(s), ¬P(t)다. 막힌 상태에서 우변은 참이다. 귀납의 종료량까지 제시하라. 순환이 있으면 이 동치식만으로 원하는 승패가 유일하게 정해지는지 보장할 수 없다.
+For a **win–loss recurrence**, let P(s) mean that the player to move in state s loses. In a game that always ends, has no draws, alternates turns, and makes a player with no legal move lose, P(s) ⇔ ∀t∈succ(s), ¬P(t). In a state with no moves, the right-hand side is true. Give a well-founded measure for induction. With cycles, you must separately justify that the recurrence uniquely determines the desired win–loss classification.
 
-## 8. 보장 범위를 정확히 보고하라
+## 8. Report the scope of a guarantee precisely
 
-- L< U이면 최적값의 구간 [L,U]와 차이 U−L를 보고하라. 별도 반례가 없다는 이유로 간격을 0으로 만들지 마라.
-- 비음수 최대화에서 후보 L ≥ rU이고 0 ≤ r ≤ 1이면 해당 입력에서 최적값의 r배 이상이다.
-- 최소화에서 0<L ≤ OPT ≤ U이면 후보는 최적값의 U/L배 이하다. L=0이면 이 나눗셈으로 보장하지 못한다.
-- 모든 입력에 대한 근사비를 주장하려면 해당 부등식을 모든 입력에서 증명하라. 입력 몇 개에서의 비율은 실측이다.
-- 점수에 상수를 더하면 비율이 바뀐다. 음수나 0을 가질 수 있는 게임에서는 가산 오차 ε, 최적 대응에 대한 손실, 점수의 단위를 사용하라.
-- 무작위 알고리즘의 기대 보장과 확률 보장에는 난수와 입력·상대의 선택 순서를 포함하라. 실행 한 번의 점수로 기대값을 증명하지 마라.
-- 볼록한 미분 가능 최소화에서는 적절한 KKT 조건을 만족하는 점이 전역 최적임을 보일 수 있다. 목적함수·부등식의 볼록성과 등식의 선형성을 확인하라. KKT의 필요성에는 Slater 조건 등 추가 조건이 필요할 수 있다. 비볼록 문제의 정지점은 전역 최적의 증거가 아니다.
-- 논증이 완성되면 적용 범위와 증거를 함께 써라. 수학적 논증, Z3 판정, Lean 커널 검사는 어떤 것을 실제 수행했는지 구분하라. [Lean 절차](lean.md)에서 기계 검증을 진행할 수 있다.
+- If L < U, report the optimal value's interval [L,U] and gap U−L. Keep that gap until the bounds meet.
+- For a nonnegative maximization objective, if the candidate value L satisfies L ≥ rU with 0 ≤ r ≤ 1, the candidate attains at least an r fraction of the optimum on that input.
+- For minimization with 0 < L ≤ OPT ≤ U, the candidate costs at most U/L times the optimum. The ratio U/L requires a positive lower bound.
+- To claim an approximation ratio for all inputs, prove the inequality for all inputs. Ratios computed on specific inputs are measurements for those instances.
+- Adding a constant to all scores changes the ratio. For games with zero or negative payoffs, use an additive error ε or loss against a best response and give the payoff units.
+- For randomized algorithms, state expectations and probability guarantees along with the order in which randomness, inputs, and opponents are chosen. Establish an expected-value claim across the randomness in the stated model.
+- For convex differentiable minimization, appropriate KKT conditions can establish global optimality. Check convexity of the objective and inequalities, and linearity of equality constraints. Necessity of KKT may require an additional condition such as Slater's condition. A stationary point in a nonconvex problem needs a separate global optimality argument.
+- Give the scope and evidence for your conclusion. State whether you carried out a mathematical argument, ran Z3, or checked the proof with the Lean kernel. For machine checking, see the [Lean procedure](lean.md).
 
-## 확인할 원자료
+## Primary sources
 
-- [Boyd와 Vandenberghe의 Convex Optimization](https://web.stanford.edu/~boyd/cvxbook/)에서 쌍대성, KKT, 충분조건과 필요조건을 확인하라.
-- [Lean의 증명 검증 문서](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)에서 형식화된 명제와 의도한 문제의 일치가 별도 확인 대상임을 확인하라.
+- For duality, KKT, and sufficient and necessary conditions, see [Boyd and Vandenberghe's Convex Optimization](https://web.stanford.edu/~boyd/cvxbook/).
+- For checking that a formal statement matches the intended problem, see [Lean's proof validation documentation](https://lean-lang.org/doc/reference/latest/ValidatingProofs/).

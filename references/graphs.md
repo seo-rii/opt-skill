@@ -1,179 +1,179 @@
-# 그래프로 바꾸고 답을 검산하라
+# Model the problem as a graph and verify the answer
 
-## 목차
+## Contents
 
-1. 정점과 간선의 뜻 정하기
-2. 최단경로와 검증 증서
-3. 위상 정렬·연결 요소·논리 제약
-4. 최소 신장 트리
-5. 매칭과 배정
-6. 최대 유량과 최소 컷
-7. 하한이 있는 유량
-8. 최소 비용 유량
-9. 트리·오프라인 질의
-10. 반례 목록과 최종 검사
+1. Define what vertices and edges mean
+2. Shortest paths and certificates
+3. Topological sorting, components, and logical constraints
+4. Minimum spanning trees
+5. Matching and assignment
+6. Maximum flow and minimum cut
+7. Flow with lower bounds
+8. Minimum-cost flow
+9. Tree and offline queries
+10. Counterexamples and final checks
 
-## 1. 정점과 간선의 뜻을 정하라
+## 1. Define what vertices and edges mean
 
-정점은 앞으로 가능한 행동이 같은 상황이고, 간선은 허용되는 한 번의 변화다. 같은 위치여도 열쇠, 남은 할인권, 차례, 현재 시각의 나머지에 따라 미래가 달라지면 정점을 분리하라. 위치 n개와 할인권 잔여량 0~k를 합치면 V=n(k+1)이다.
+A vertex represents a situation with a given set of possible future actions. An edge represents one allowed change. Separate vertices at the same location if keys, remaining discount coupons, whose turn it is, or the current time modulo a period affect the future. Combining n locations with a remaining coupon count from 0 through k gives V=n(k+1).
 
-- 무방향인지 방향인지 확인하라. 입력에 한 번 나온 무방향 간선은 두 방향으로 이동 가능하다.
-- 경로가 정점을 다시 지나도 되는지 확인하라. 단순 경로만 허용하는 최적화는 반복 허용 문제와 답과 난도가 달라질 수 있다.
-- 중복 간선, 자기 루프, 끊긴 그래프, 음수 비용, 0용량을 정리하라. 중복을 제거해도 답이 보존되는지 먼저 확인하라.
-- V와 E는 원래 입력이 아닌 확장한 그래프에서 세라. 모든 상태를 만들기 어려우면 방문한 상태의 이웃을 그때 생성하라.
-- 원문의 해가 그래프의 해로, 그래프의 해가 원문으로 변환되는 방법을 모두 적어라. 변환 후 비용이 어떻게 바뀌는지 써라.
+- Check whether the graph is undirected or directed. One undirected edge in the input permits movement in both directions.
+- Check whether a path may revisit a vertex. Restricting the problem to simple paths can change both the optimum and the complexity.
+- Handle parallel edges, self-loops, disconnected graphs, negative costs, and zero capacities. Verify that removing duplicates preserves the answer before doing so.
+- Count V and E in the expanded graph. If you cannot materialize all states, generate a state's neighbors when you visit it.
+- Describe how to map solutions from the original problem to the graph and back. State how each transformation changes the cost.
 
-| 입력 구조 | 우선 후보 |
+| Input structure | First candidate |
 |---|---|
-| 간선 수를 최소화하거나 모든 간선 비용이 같은 비음수다 | BFS |
-| 비용이 0 또는 1 | 0-1 BFS |
-| 음수 없는 일반 비용 | 다익스트라 |
-| 방향 비순환 그래프 | 위상 순서 DP |
-| 음수 간선이 있고 반복을 허용한다 | 벨만–포드와 음수 사이클 확인 |
-| 작은 V에서 모든 쌍 거리 | 플로이드–워셜 |
-| 서로 다른 두 그룹의 짝 | 이분 매칭 |
-| 양, 용량, 여러 경로 | 유량 |
-| 모든 정점을 싸게 연결 | 최소 신장 트리 |
-| 트리에서 경로·서브트리 질의 | LCA, Euler 순서, HLD |
+| Minimize the number of edges, or all edges have the same nonnegative cost | BFS |
+| Edge costs are 0 or 1 | 0–1 BFS |
+| General nonnegative costs | Dijkstra |
+| Directed acyclic graph | DP in topological order |
+| Negative edges with repeated visits allowed | Bellman–Ford and negative-cycle checks |
+| All-pairs distances for small V | Floyd–Warshall |
+| Pairing across two distinct groups | Bipartite matching |
+| Quantities, capacities, or multiple paths | Flow |
+| Connect all vertices at minimum cost | Minimum spanning tree |
+| Path and subtree queries on a tree | LCA, Euler tour order, HLD |
 
-## 2. 최단경로와 검증 증서
+## 2. Shortest paths and certificates
 
-### 비용에 맞춰 처리 순서를 골라라
+### Choose a processing order that suits the edge costs
 
-1. 거리를 +∞로 두고 시작점만 0으로 둬라. 간선 u→v의 비용 w에 대해 d[u]+w<d[v]일 때 갱신하라. d[u]가 무한대이면 덧셈하지 마라.
-2. BFS는 처음 발견한 거리가 최단이므로 큐에 넣을 때 방문 표시하라. 0-1 BFS는 거리 개선을 검사하고 비용 0은 덱 앞, 1은 뒤로 넣어라.
-3. 다익스트라는 가장 작은 거리부터 꺼내라. 꺼낸 옛 값이 현재 d보다 크면 버려라. 비음수 비용이 거리 확정의 근거다.
-4. DAG는 위상 순서로 한 번씩 갱신하라. 음수 비용도 가능하며 최장경로도 비교 방향을 바꾸어 구할 수 있다.
-5. 플로이드–워셜은 중간 정점 k를 가장 바깥 반복으로 두어라. 처음 k개 정점까지만 중간에 썼다는 불변식이 필요하다.
+1. Initialize distances to +∞ except for the source, which starts at 0. For an edge u→v of cost w, update when d[u]+w<d[v]. Skip the addition if d[u] is infinite.
+2. In BFS, the first discovered distance is shortest, so mark vertices visited when you enqueue them. In 0–1 BFS, check for an improvement and push cost-0 edges to the front of the deque and cost-1 edges to the back.
+3. In Dijkstra's algorithm, pop the smallest distance first. Discard stale entries whose distance is greater than the current d. Nonnegative costs justify settling the popped distance.
+4. On a DAG, relax each vertex's outgoing edges once in topological order. Negative costs are allowed, and reversing the comparisons gives longest paths.
+5. In Floyd–Warshall, put the intermediate vertex k in the outermost loop. The invariant is that only the first k vertices can serve as intermediates.
 
-BFS와 0-1 BFS는 O(V+E), 힙을 쓰는 다익스트라는 보통 O((V+E)log V), 벨만–포드는 O(VE), 플로이드–워셜은 O(V³)이다. 배열을 V²개 저장할 수 있는지도 확인하라.
+BFS and 0–1 BFS take O(V+E). Dijkstra with a heap typically takes O((V+E)log V), Bellman–Ford takes O(VE), and Floyd–Warshall takes O(V³). Check whether you can store V² entries.
 
-### 음수 사이클을 구별하라
+### Identify which negative cycles matter
 
-벨만–포드에서 V−1회의 전체 완화 뒤에도 개선된다면 시작점에서 도달 가능한 음수 사이클의 영향을 의심하라. 계속 개선 가능한 정점들에서 도착점으로 갈 수 있는지 확인하라. 반복을 허용할 때 그곳까지 연결되면 유한한 최솟값이 없다. 시작점에서 갈 수 없는 음수 사이클은 그 시작점의 경로 답에 영향을 주지 않는다.
+If Bellman–Ford still finds an improvement after V−1 full relaxation passes, check for the influence of a negative cycle reachable from the source. Determine whether the target is reachable from the vertices that can still improve. If repeated visits are allowed and the cycle can reach the target, there is no finite minimum. A negative cycle unreachable from the source leaves the shortest paths from that source unchanged.
 
-모든 정점의 차이 제약을 만족시켜야 하거나 비용 순환을 최적화한다면 시작점과 무관한 사이클도 검사해야 한다. 이때 모든 정점으로 0비용 간선을 보내는 가상 시작점을 쓸 수 있다.
+If you need to satisfy difference constraints on all vertices or optimize a circulation, check cycles unrelated to the original source as well. You can add a super-source with a zero-cost edge to every vertex.
 
-### 경로와 하한을 함께 제출하라
+### Provide both a path and a lower bound
 
-시작 s에서 끝 t까지 비용 D인 실제 경로를 제시하라. s에서 도달할 수 있고 t로도 갈 수 있는 정점들로 부분그래프를 만들어라. 그 안의 모든 간선 u→v에 대해 h(v)−h(u)≤w(u,v)인 정점값 h를 구하라. 경로를 따라 부등식을 더하면 어떤 경로도 h(t)−h(s)보다 짧을 수 없다. 이 차가 D이면 최적이다.
+Give an actual path from s to t with cost D. Form the subgraph of vertices reachable from s that can also reach t. Find vertex potentials h such that h(v)−h(u)≤w(u,v) for every edge u→v in that subgraph. Summing the inequalities along any path shows that its cost is at least h(t)−h(s). If this difference equals D, the path is optimal.
 
-예를 들어 s→a=2, a→t=3, s→t=7이면 실제 경로 s,a,t의 길이는 5다. h(s)=0, h(a)=2, h(t)=5는 세 간선에서 각각 2≤2, 3≤3, 5≤7을 만족하므로 길이 5가 최단이다.
+For example, with s→a=2, a→t=3, and s→t=7, the path s,a,t has length 5. The values h(s)=0, h(a)=2, and h(t)=5 satisfy 2≤2, 3≤3, and 5≤7 on the respective edges, certifying that 5 is the shortest length.
 
-도달 불가능을 주장하면 s에서 갈 수 있는 정점 집합 R을 구하라. s∈R, t∉R이고 R에서 밖으로 나가는 이동이 전혀 없음을 확인하라. 무한대를 매우 큰 정수로만 출력하고 끝내지 마라.
+To certify that t is unreachable, compute the set R of vertices reachable from s. Verify that s∈R, t∉R, and no edge leads from R to its complement. A large integer used as infinity is insufficient evidence on its own.
 
-거리의 동점에서 부모를 계속 바꾸면 0비용 간선 사이에서 복원 경로가 순환할 수 있다. 엄격한 개선 때만 부모를 갱신하거나 별도의 일관된 복원 규칙을 써라.
+Changing parents on distance ties can create a cycle in the recovered path when zero-cost edges exist. Update parents only on strict improvement or use a separate consistent reconstruction rule.
 
-## 3. 위상 정렬·연결 요소·논리 제약
+## 3. Topological sorting, components, and logical constraints
 
-### 선후 관계를 처리하라
+### Process precedence constraints
 
-진입차수 0인 정점을 큐에서 꺼내 처리하라. 간선을 지웠을 때 새로 0이 된 정점을 넣어라. V개보다 적게 처리했다면 방향 사이클이 있다. 그 사이클을 찾아 선후 조건이 동시에 성립할 수 없는 이유를 보여라.
+Pop and process vertices with indegree 0. When removing an edge lowers a vertex's indegree to 0, enqueue that vertex. If fewer than V vertices are processed, a directed cycle exists. Find it to show why the precedence constraints cannot all hold.
 
-준비된 작업을 모두 동시에 시작할 수 있고 추가 자원·릴리스 시각 제약이 없으며 소요시간이 t[v]라면 완료시각은 t[v]+max(선행 작업의 완료시각)이다. 선행 작업이 없으면 t[v]다. 기계 수나 인력이 제한되면 이 값은 그 제약을 빠뜨린 계산이다. 같은 처리 순서를 쓴다고 모든 작업의 시간을 합하지 마라.
+Suppose all ready jobs can start in parallel, there are no further resource or release-time constraints, and job v takes t[v]. Its completion time is t[v]+max(completion times of its predecessors), or t[v] if it has none. If machines or staffing are limited, account for those constraints separately. A shared processing order alone does not require adding all job durations.
 
-### SCC를 압축하라
+### Contract strongly connected components
 
-서로 왕복할 수 있는 정점을 강한 연결 요소로 묶으면 요소 사이 그래프는 DAG다. 도달 가능성, 의존 관계, 논리 모순 판정에 활용하라. 요소 내부에서 모든 보상을 한 번씩 가져올 수 있는지 확인하지 않고 가중치를 합치지 마라. 방문 횟수나 내부 경로가 제한되면 요소 하나의 값으로 표현할 수 없을 수 있다.
+Group mutually reachable vertices into strongly connected components (SCCs). The condensation graph is a DAG. Use it for reachability, dependencies, and detecting logical contradictions. Before summing weights in a component, verify that a feasible traversal can collect every reward once. Constraints on visit counts or paths within a component may require more than one value to represent it.
 
-**2-SAT**에서 조건 (a∨b)는 ¬a→b, ¬b→a로 만든다. x와 ¬x가 같은 SCC면 불가능하다. 가능할 때 값 선택은 사용하는 SCC 번호 순서에 맞춰라. 무조건 번호가 큰 것을 true로 놓는 코드를 복사하지 말고 원래의 모든 절을 검산하라.
+In **2-SAT**, turn the clause (a∨b) into ¬a→b and ¬b→a. If x and ¬x share an SCC, the formula is infeasible. For satisfiable instances, select truth values according to how your algorithm orders SCC IDs. Check the assignment against all original clauses, since picking the larger ID is valid only for the appropriate ordering.
 
-**차이 제약** xᵥ−xᵤ≤c는 u→v 비용 c로 표현하라. 모든 정점에서 조건을 만족해야 하면 가상 시작점을 연결해 거리값을 구하라. 음수 사이클은 제약들을 더했을 때 0≤음수라는 모순 증서가 된다. 등식은 양방향 부등식으로 바꿔라.
+Represent a **difference constraint** xᵥ−xᵤ≤c as an edge u→v of cost c. To satisfy constraints at all vertices, connect a super-source and compute distances. A negative cycle certifies a contradiction because summing its constraints gives 0≤a negative number. Represent equality as two opposite inequalities.
 
-## 4. 최소 신장 트리
+## 4. Minimum spanning trees
 
-무방향 그래프에서 모든 정점을 트리로 연결하고 총 간선 비용을 최소화하려면 크루스칼을 검토하라. 간선을 비용순으로 보고 서로 다른 DSU 요소를 잇는 경우만 선택하라. 음수 간선도 처리할 수 있다. 사이클도 허용하는 연결 부분그래프의 비용 최소화는 음수 간선이 있으면 다른 문제다. 전체를 잇지 못하면 원문이 불가능인지 최소 신장 숲을 원하는지 확인하라.
+Consider Kruskal's algorithm to connect all vertices of an undirected graph in a tree at minimum total edge cost. Consider edges in increasing cost order and select only those joining distinct DSU components. Negative edges are allowed. If cycles are permitted, negative edges can change the minimum-cost connected subgraph problem. If you cannot connect all vertices, check whether the original problem is infeasible or asks for a minimum spanning forest.
 
-- 선택한 간선이 n−1개이고 모든 정점을 연결하면 트리다. 자기 루프는 연결에 기여하지 않는다.
-- 트리 밖 간선 e=(u,v)를 넣으면 u에서 v까지의 트리 경로와 사이클을 만든다. 그 경로의 최대 간선 비용이 w(e) 이하인지 모든 바깥 간선에 대해 확인하면 최적성 증서를 얻는다.
-- 같은 가중치가 있어도 최적 트리는 존재한다. 모든 바깥 간선에서 엄격한 부등식이 성립하면 해당 트리의 유일성을 보일 수 있다. 동점이 있다고 항상 여러 트리가 생기는 것은 아니다.
-- 정점 3개의 간선 비용이 1,2,3인 삼각형이면 1+2=3이 최적이다. 밖의 3짜리 간선은 트리 경로의 최대값 2보다 크다.
+- A connected set of n−1 edges is a tree. Self-loops do not contribute to connectivity.
+- Inserting a non-tree edge e=(u,v) forms a cycle with the existing tree path from u to v. To certify optimality, check for every non-tree edge that the maximum cost along its tree path is at most w(e).
+- An optimum can exist with equal weights. Strict inequality for every non-tree edge proves uniqueness of the given tree. The presence of tied weights alone does not imply multiple optimal trees.
+- For a triangle with edge costs 1,2,3, the optimum is 1+2=3. The non-tree edge of cost 3 is more expensive than the maximum of 2 on its tree path.
 
-경로 최대 질의는 LCA의 이진 점프와 함께 저장해 O(log V)에 검사할 수 있다. 최단경로 트리의 총 비용을 최소 신장 트리의 비용으로 사용하지 마라.
+Store path maxima alongside LCA binary lifting jumps to check a path in O(log V). Verify the spanning-tree objective directly, since the total cost of a shortest-path tree can differ from the minimum spanning-tree cost.
 
-## 5. 매칭과 배정
+## 5. Matching and assignment
 
-### 일대일 연결을 분리하라
+### Model one-to-one pairing
 
-서로 다른 두 그룹 L,R 사이에 허용되는 짝을 간선으로 두어라. 매칭은 한 정점이 두 번 나오지 않는 간선 집합이다. 욕심껏 더 추가할 수 없다는 조건만으로 크기가 최대인 것은 아니다.
+Place an edge between groups L and R for each allowed pair. A matching is a set of edges in which each vertex appears at most once. A maximal matching that permits no further greedy additions can still have less than the maximum cardinality.
 
-L={a,b}, R={x,y}, 간선 {a−x,a−y,b−x}에서 a−x를 먼저 잡으면 하나로 막힌다. a−y,b−x로 바꾸면 두 쌍이 된다. 매칭되지 않은 간선과 매칭된 간선을 번갈아 따라가는 증가 경로가 이 교환을 표현한다.
+With L={a,b}, R={x,y}, and edges {a−x,a−y,b−x}, picking a−x first leaves just one pair. Exchanging it for a−y,b−x yields two. An augmenting path represents this exchange by alternating between unmatched and matched edges.
 
-1. 아직 짝 없는 왼쪽 정점에서 시작하라.
-2. 매칭에 없는 간선으로 오른쪽으로 가고, 그 정점이 이미 짝지어졌으면 매칭 간선으로 왼쪽으로 돌아와라.
-3. 짝 없는 오른쪽 정점에 닿으면 경로의 포함 여부를 뒤집어 한 쌍 늘려라.
-4. 큰 이분 그래프에는 BFS로 층을 만들고 같은 단계의 증가 경로를 찾는 Hopcroft–Karp를 검토하라. 대표 시간은 O(V+E√V)다.
+1. Start at an unmatched left vertex.
+2. Follow an edge outside the matching to the right. If that vertex is matched, follow the matched edge back to the left.
+3. If you reach an unmatched right vertex, flip membership of the edges on the path to increase the number of pairs by one.
+4. For large bipartite graphs, consider Hopcroft–Karp, which uses BFS to build layers and finds augmenting paths within one phase. Its typical time bound is O(V+E√V).
 
-일반 무방향 그래프에는 홀수 사이클 때문에 같은 절차가 부족할 수 있다. 이분성을 색칠로 확인하고, 실패하면 일반 그래프 매칭용 blossom 알고리즘을 검토하라. 삼각형에서는 세 정점을 모두 짝지을 수 없다.
+Odd cycles in general undirected graphs can make this procedure insufficient. Check bipartiteness with two-coloring. If the graph is non-bipartite, consider a blossom algorithm for general matching. A triangle leaves at least one of its three vertices unmatched.
 
-### 같은 크기의 정점 덮개로 최대성을 보이라
+### Certify maximum cardinality with a vertex cover of the same size
 
-이분 매칭 M을 완성한 후 짝 없는 왼쪽 정점에서 위의 교대 이동으로 도달한 집합을 Z로 둬라. (L−Z)∪(R∩Z)는 모든 간선을 덮는 정점 집합이다. 그 크기가 |M|이면 어떤 매칭도 이 크기를 넘을 수 없으므로 최대다. 원래 간선을 실제로 모두 덮는지도 검사하라.
+After finding a bipartite matching M, let Z be the vertices reachable from unmatched left vertices by the alternating traversal above. The set (L−Z)∪(R∩Z) covers every edge. If it has size |M|, no matching can be larger and M is maximum. Check the cover against every original edge.
 
-### 비용까지 있으면 배정 문제로 바꿔라
+### Add costs with an assignment model
 
-정사각 비용표 C에서 모든 행과 열을 한 번씩 고르는 최소비용 배정은 헝가리안 알고리즘이나 최소 비용 유량으로 풀어라. 금지된 짝은 아예 간선을 없애거나 증명된 충분한 벌점을 사용하라. “각 행에서 가장 싼 것”은 같은 열을 두 번 선택할 수 있다.
+For a square cost matrix C, use the Hungarian algorithm or minimum-cost flow to find a minimum-cost assignment that uses each row and column once. Remove forbidden pairs or give them a provably sufficient penalty. Picking each row's cheapest entry independently can select the same column twice.
 
-비용표 [[4,1,3],[2,0,5],[3,2,2]]에서 열 선택 [1,0,2]의 합은 5다. 행값 α=[1,0,1], 열값 β=[2,0,1]이면 모든 i,j에서 αᵢ+βⱼ≤Cᵢⱼ이고 두 값들의 총합은 5다. 어떤 배정도 5 이상이므로 선택한 배정이 최적이다. 직사각 표의 부족한 짝이나 선택적 배정은 원문에 맞는 더미와 비용으로 처리하라.
+In the matrix [[4,1,3],[2,0,5],[3,2,2]], choosing columns [1,0,2] gives cost 5. Row potentials α=[1,0,1] and column potentials β=[2,0,1] satisfy αᵢ+βⱼ≤Cᵢⱼ for every i,j and sum to 5. Every assignment costs at least 5, so the displayed assignment is optimal. For a rectangular matrix or optional assignment, choose dummy entries and costs to reflect the original problem.
 
-## 6. 최대 유량과 최소 컷
+## 6. Maximum flow and minimum cut
 
-각 간선에 용량과 보낸 양을 저장하라. 남은 정방향 용량은 capacity−flow, 되돌릴 수 있는 역방향 용량은 flow다. 역방향 이동은 이전 선택을 취소하는 수단이다. 원래 반대 방향 간선이 있으면 이것과 별도 간선으로 관리하라.
+Store each edge's capacity and its current flow. The forward residual capacity is capacity−flow and the reverse residual capacity is flow. A reverse residual edge undoes a previous choice. Keep it separate from any original edge in the opposite direction.
 
-- Edmonds–Karp는 BFS로 증가 경로를 골라 O(VE²)에 동작한다. Dinic은 층 그래프와 막힘 유량을 사용하며 일반적인 상한은 O(V²E)다. 입력 구조에 맞는 구현을 고르라.
-- 경로에 흐를 양은 그 경로의 잔여 용량 중 최솟값이다. 정·역방향 잔여 용량을 함께 갱신하라.
-- 정점 용량이면 v를 입구와 출구로 나누고 둘 사이 용량을 제한하라. 원래의 들어오는 간선은 입구, 나가는 간선은 출구에 연결하라.
-- “제한 없음”은 충분히 큰 수를 근거로 정하라. 예를 들어 전체 공급량보다 큰 용량이면 충분한 경우가 많다. 덧셈 오버플로를 피하라.
+- Edmonds–Karp uses BFS to find augmenting paths and runs in O(VE²). Dinic's algorithm uses a level graph and blocking flows, with a general bound of O(V²E). Choose an implementation that fits the instance.
+- The amount you can send along a path is the minimum residual capacity on that path. Update forward and reverse residual capacities together.
+- For a vertex capacity, split v into an entry and an exit with the vertex capacity on the connecting edge. Attach original incoming edges to the entry and outgoing edges to the exit.
+- Justify any finite value used to represent unlimited capacity. In many cases a capacity greater than the total supply is sufficient. Watch for overflow in sums.
 
-**최적성 검사**에서 0≤flow≤capacity와 중간 정점의 유입=유출을 모두 확인하라. 잔여 그래프에서 s가 도달할 수 있는 집합 S를 구하라. t∉S이면 컷 용량은 원래 간선 중 S→밖으로 가는 용량 합이다. 유량 값과 컷 용량이 같으면 최대다.
+**To check optimality**, verify 0≤flow≤capacity on every edge and inflow=outflow at intermediate vertices. Find the set S of vertices reachable from s in the residual graph. When t∉S, the cut capacity is the sum of original edge capacities from S to its complement. Equality of the flow value and cut capacity proves maximality.
 
-s→a=3, s→b=2, a→b=1, a→t=2, b→t=3인 용량 그래프는 총 5를 보낼 수 있다. 각각 3,2,1,2,3을 흘리면 중간 보존이 맞고 {s}의 컷 용량도 5다. 유량 제한을 4로 두고 멈췄다면 잔여 경로가 남을 수 있다. 그때의 도달 집합을 최소 컷이라고 부르지 마라.
+The graph with capacities s→a=3, s→b=2, a→b=1, a→t=2, and b→t=3 can send a total of 5. Sending 3,2,1,2,3 respectively satisfies conservation, and the cut {s} also has capacity 5. If you stop at a flow limit of 4, an augmenting path may remain. The reachable set then need not give a minimum cut.
 
-[AtCoder 최대 유량 문서](https://atcoder.github.io/ac-library/production/document_en/maxflow.html)의 flow_limit과 min_cut 조건을 확인하라.
+Check the `flow_limit` and `min_cut` conditions in the [AtCoder maximum flow documentation](https://atcoder.github.io/ac-library/production/document_en/maxflow.html).
 
-## 7. 하한이 있는 유량
+## 7. Flow with lower bounds
 
-간선 e의 유량이 ℓₑ≤fₑ≤uₑ이면 먼저 하한 ℓ만큼 보냈다고 생각하라. 추가 유량 g=f−ℓ의 용량은 u−ℓ이다. ℓ>u이거나 음수 용량이 생기면 불가능이다.
+When the flow of edge e must satisfy ℓₑ≤fₑ≤uₑ, start by assigning its lower bound ℓ. The additional flow g=f−ℓ has capacity u−ℓ. If ℓ>u or a negative capacity results, the instance is infeasible.
 
-1. b(v)=들어오는 하한의 합−나가는 하한의 합을 계산하라.
-2. b(v)>0이면 추가로 b(v)를 내보내야 하므로 가상 시작 SS→v에 용량 b(v)를 둬라.
-3. b(v)<0이면 추가로 −b(v)를 받아야 하므로 v→가상 끝 TT에 용량 −b(v)를 둬라.
-4. SS에서 TT로 최대 유량을 구하고 SS의 모든 간선이 포화되는지 확인하라.
-5. 가능하면 각 원래 간선에 f=ℓ+g를 복원하고 원래 보존식과 범위를 다시 검사하라.
+1. Compute b(v)=the sum of incoming lower bounds−the sum of outgoing lower bounds.
+2. If b(v)>0, v needs to send b(v) more. Add an edge SS→v of capacity b(v) from a super-source SS.
+3. If b(v)<0, v needs to receive −b(v) more. Add an edge v→TT of capacity −b(v) to a super-sink TT.
+4. Find a maximum flow from SS to TT and check whether it saturates every edge out of SS.
+5. If feasible, recover f=ℓ+g on each original edge and recheck its bounds and the original conservation equations.
 
-이 절차는 각 정점의 유입과 유출이 같아야 하는 순환에 적용한다. 정확히 F를 s에서 t로 보내려면 t→s에 하한과 상한이 모두 F인 보조 간선을 둬라. 임의의 양이 가능하기만 하면 충분한 용량의 t→s를 두어라. 최대량까지 구하려면 찾은 원래 유량을 유지하고 보조 간선과 SS,TT를 제거한 잔여 그래프에서 추가 s→t 유량을 구하는 단계를 따로 구현하라.
+This procedure applies to a circulation, where every vertex has equal inflow and outflow. To send exactly F from s to t, add an auxiliary edge t→s with lower and upper bounds both equal to F. For a feasible flow of any value, use a t→s edge with sufficient capacity. To also maximize the value, keep the recovered flow and find additional s→t flow in the residual graph after removing the auxiliary edge and SS,TT.
 
-하한이 있을 때 원래 간선의 정방향 잔여 용량은 u−f, 역방향 잔여 용량은 f−ℓ이다. 역방향을 f로 두면 반드시 보내야 하는 하한까지 취소할 수 있다. 복원한 초기 s→t 유량에 추가량을 더하고 모든 하한과 보존식을 다시 확인하라.
+With lower bounds, an original edge has forward residual capacity u−f and reverse residual capacity f−ℓ. A reverse capacity of f would let you cancel the mandatory lower bound. Add the augmentation to the recovered initial s→t flow value and check all lower bounds and conservation equations again.
 
-예를 들어 a→b의 하한 2, 상한 5이고 b→a의 상한이 3이면 b(a)=−2, b(b)=2다. SS→b→a→TT로 2를 보내 실제 두 간선에 각각 2를 복원할 수 있다. b→a 상한이 1이면 이 순환은 불가능하다. 이 예로 보조 간선의 방향을 확인하라.
+For example, let a→b have lower bound 2 and upper bound 5, and b→a have upper bound 3. Then b(a)=−2 and b(b)=2. Send 2 along SS→b→a→TT to recover a flow of 2 on each original edge. If b→a has upper bound 1, the circulation is infeasible. Use this example to check the auxiliary edge directions.
 
-## 8. 최소 비용 유량
+## 8. Minimum-cost flow
 
-먼저 필요한 유량 F를 고정하거나 “최대 유량을 보낸 뒤 그 안에서 최소 비용”인지 정하라. 모든 비용이 양수인데 유량을 자유롭게 두면 0을 보내는 해가 가장 쌀 수 있다. 복원한 간선별 flow×cost를 합해 반환 비용을 검산하라.
+First decide whether to fix a required flow F or minimize cost among maximum flows. With positive costs and no required volume, sending zero can be the cheapest solution. Verify the returned cost by summing flow×cost over the reconstructed original edges.
 
-- 원래 간선 u→v의 비용이 c이면 취소 간선 v→u의 비용은 −c다. 역간선에도 같은 부호를 쓰면 교환 비용이 틀어진다.
-- 최단 증가 경로를 반복하는 구현은 시작 유량이 그 유량값에서 최소비용인 조건을 유지해야 한다. 초기 그래프의 음수 사이클을 무시하고 시작하지 마라.
-- 잠재값 π로 잔여 비용 c′(u,v)=c(u,v)+π(u)−π(v)를 만들고, 검색할 모든 잔여 간선의 c′가 음이 아닐 때 다익스트라를 써라. 초기 음수 비용이 있으면 적절한 최단거리 초기화나 다른 알고리즘이 필요하다.
-- 도달 정점만 갱신한 잠재값은 특정 시작점의 검색에 충분할 수 있다. 전체 유량의 최적성 증서로 쓰려면 전체 잔여 그래프에서 조건을 다시 확인하라.
+- For an original edge u→v of cost c, its reverse residual edge v→u has cost −c. The reverse sign accounts for undoing a previous choice.
+- Successive shortest augmenting paths rely on maintaining a flow that is minimum-cost for its current value. Account for negative cycles in the initial graph before starting.
+- Use potentials π to define the reduced residual cost c′(u,v)=c(u,v)+π(u)−π(v). Use Dijkstra when c′ is nonnegative on every residual edge the search can explore. Negative initial costs require a suitable shortest-distance initialization or a different algorithm.
+- Updating potentials only on reachable vertices can be enough for search from one source. To use the potentials as a certificate of global optimality, check the condition on the entire residual graph.
 
-**고정된 양의 최적성**은 모든 잔여 간선에 대해 c′≥0인 잠재값으로 검증할 수 있다. 어떤 다른 같은 양의 유량과의 차이도 잔여 그래프의 순환들로 나뉘며, 각 순환에서 잠재값은 상쇄된다. 따라서 비용을 더 줄일 수 없다.
+**To certify optimality at a fixed value**, give potentials with c′≥0 on every residual edge. The difference between the current flow and any other flow of the same value decomposes into residual cycles. The potentials telescope on each cycle, so no such change can reduce the cost.
 
-출발점에서 닿지 않는 곳에도 유량을 순환시킬 수 있다면 그곳의 음수 사이클이 비용을 줄일 수 있다. 예를 들어 용량 1인 a→b 비용 −3, b→a 비용 1은 한 바퀴에 −2다. s에서 안 보인다는 이유로 전체 최소비용 판정에서 버리지 마라. [Stanford 최소비용 유량 강의](https://web.stanford.edu/class/cs361b/files/cs361b-notes.pdf#page=11)의 잔여 순환과 잠재값 조건을 참고하라.
+If a circulation can use vertices unreachable from the source, negative cycles there can still reduce the cost. For example, edges a→b of cost −3 and b→a of cost 1, each of capacity 1, have a cycle of cost −2. Include such components when verifying global optimality. See the [Stanford notes on minimum-cost flow](https://web.stanford.edu/class/cs361b/files/cs361b-notes.pdf#page=11) for the residual-cycle and potential conditions.
 
-사용하는 라이브러리의 가정을 읽어라. [AtCoder 최소비용 유량](https://atcoder.github.io/ac-library/production/document_en/mincostflow.html)은 간선 추가 시 비음수 비용을 요구한다. 모든 후보 해가 같은 수의 간선을 쓰는 배정에서는 비용에 상수를 더하고 마지막에 뺄 수 있지만, 간선 개수가 다르면 최적해가 바뀔 수 있다.
+Check the assumptions of your library. The [AtCoder minimum-cost flow implementation](https://atcoder.github.io/ac-library/production/document_en/mincostflow.html) requires nonnegative costs when adding edges. For assignment, where every feasible solution uses the same number of edges, you can add a constant to the costs and subtract the resulting offset at the end. An offset can change the optimum when the number of edges used varies.
 
-## 9. 트리·오프라인 질의
+## 9. Tree and offline queries
 
-- **LCA**는 깊이를 맞추고 두 정점을 함께 위로 올려 공통 조상을 찾는다. 이진 점프에 거리합, 최댓값 등도 저장할 수 있다. 연산에 맞는 항등원을 써라.
-- **Euler 순서**는 DFS 진입 순서에서 한 서브트리가 연속 구간이 되는 성질을 이용한다. 진입만 센 순서와 진입·퇴장을 모두 기록한 순서를 혼동하지 마라.
-- **HLD**는 트리 경로를 O(log V)개의 구간으로 나눈다. 각 구간의 질의가 O(log V)이면 경로 질의는 O(log²V)다. 문자열 연결이나 행렬곱처럼 방향이 있는 연산은 역방향 정보도 필요하다.
-- **센트로이드 분할**은 문제를 절반 이하 부분으로 나누면서 각 분할점과의 관계를 계산한다. 같은 자식 부분 안의 쌍을 중복 계산하지 않도록 처리 순서를 정하라. 원문에 거리 제한이 있으면 가중치와 음수 여부를 확인하라.
-- **오프라인 연결성**은 간선이 살아 있는 시간 구간을 시간 세그먼트 트리에 넣고 rollback DSU로 처리할 수 있다. 되돌릴 변경을 기록하고 일반적인 경로 압축을 그대로 섞지 마라. 온라인 응답이 필요한 문제에 질의 재정렬을 적용하지 마라.
+- **Lowest common ancestor (LCA)** algorithms can equalize depths, then raise both vertices together to find the common ancestor. You can store path sums or maxima with binary lifting jumps. Use the correct identity for each operation.
+- **Euler tour order** uses the fact that a subtree occupies a contiguous interval in DFS entry order. Distinguish an entry-only ordering from a sequence that records both entry and exit.
+- **Heavy-light decomposition (HLD)** splits a tree path into O(log V) segments. If a segment query takes O(log V), the path query takes O(log²V). Order-sensitive operations such as concatenation or matrix multiplication also need reverse-direction summaries.
+- **Centroid decomposition** splits the problem into components of at most half the size and processes their interactions with each separator. Order the computation to avoid counting pairs twice within the same child component. For distance constraints, check edge weights and whether they can be negative.
+- **Offline connectivity** can put each edge's active time interval into a time segment tree and use a rollback DSU. Log the changes you need to undo and check that any path-compression scheme supports rollback. Reorder queries only when the problem permits offline answers.
 
-값을 합치는 트리 DP와 모든 뿌리의 답 계산은 [DP 문서](dynamic-programming.md)의 5절을 먼저 보라.
+For aggregating values on a tree and computing answers for every root, start with Section 5 of [dynamic programming](dynamic-programming.md).
 
-## 10. 반례 목록과 최종 검사
+## 10. Counterexamples and final checks
 
-단일 정점, 간선 없음, 평행 간선, 자기 루프, 0비용 사이클, 닿지 않는 목적지, 음수 사이클, 동일 비용 동점, 홀수 사이클, 0용량, 하한=상한을 포함하라. 큰 입력에서는 깊은 경로와 별 모양 그래프를 각각 시험하라.
+Include a single vertex, no edges, parallel edges, self-loops, zero-cost cycles, an unreachable target, negative cycles, tied costs, odd cycles, zero capacities, and equal lower and upper bounds. On large inputs, test both a deep path and a star.
 
-확장 전 원문의 해를 실제로 복원하라. 경로·매칭·유량·트리를 각각 원문의 독립 검사기에 넣어라. 그 뒤 같은 값의 하한·상한·컷·잠재값 증서가 있는지 확인하라. 솔버가 반환한 숫자 하나만으로 모델 변환과 구현까지 정확하다고 결론 내리지 마라.
+Reconstruct the solution to the original problem before expansion. Run the path, matching, flow, or tree through an independent checker for the original constraints. Then look for a matching lower bound, upper bound, cut, or potential certificate. A single solver value is insufficient to verify the model transformation and implementation.

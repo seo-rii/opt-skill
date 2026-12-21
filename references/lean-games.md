@@ -1,36 +1,36 @@
-# Lean 4로 유한 게임의 내시균형을 증명하기
+# Proving Nash equilibria for finite games in Lean 4
 
-## 목차
+## Contents
 
-1. 질문이 무엇인지 판별하기
-2. 프로젝트와 정리 확인
-3. 원문에서 FinGame으로
-4. 존재 증명 사용
-5. 일방 이탈을 유한 개로 줄이기
-6. 특정 균형, 기대 보상과 반례 증명
-7. 다른 문제에 적용하기
-8. 오류와 검증 범위
+1. Identify the question
+2. Check the project and theorem
+3. Map the original problem to FinGame
+4. Use the existence theorem
+5. Reduce unilateral deviations to finitely many cases
+6. Prove a specific equilibrium, its payoffs, and a counterexample
+7. Apply the method to other problems
+8. Diagnose failures and report the scope of verification
 
-## 1. 먼저 답으로 요구된 명제를 고르라
+## 1. Choose the proposition that answers the question
 
-| 질문 | 필요한 Lean 목표나 작업 |
+| Question | Lean goal or procedure |
 |---|---|
-| 이 유한 게임에는 혼합 내시균형이 하나라도 있나? | `∃ σ : G.mixedS, G.mixedNashEquilibrium σ`에 `ExistsNashEq G`를 적용하라. |
-| 이 특정 분포 σ가 균형인가? | `G.mixedNashEquilibrium σ`를 직접 증명하라. 아래 5절의 동치 정리로 유한한 부등식으로 바꿀 수 있다. |
-| 이 후보가 틀렸나? | `¬ G.mixedNashEquilibrium σ`를 증명하라. 다른 사람을 고정하고 한 사람의 보상이 엄격하게 증가하는 행동을 찾아라. |
-| 한 명이 혼자 전략을 바꿔도 이득이 ε 이하인가? | `OptSkill.IsApproxNash G σ ε`를 증명하라. 허용 오차가 음이 아닌지 확인하고 참가자별 이탈 이득의 최댓값을 검사하라. |
-| 특정 확률과 기대값은 얼마인가? | 후보를 찾아 확률 조건과 기대 보상 등식, 균형 조건을 각각 확인하라. |
-| 순수균형이 있나? 유일한가? 최악의 상대에게 이기는가? | 각각 다른 명제다. 순수 전략 프로필, 모든 균형의 분류, 상대 전체에 대한 보장을 따로 증명하라. |
+| Does this finite game have a mixed Nash equilibrium? | Apply `ExistsNashEq G` to `∃ σ : G.mixedS, G.mixedNashEquilibrium σ`. |
+| Is this particular profile σ an equilibrium? | Prove `G.mixedNashEquilibrium σ` directly. The equivalence in section 5 reduces this to finitely many inequalities. |
+| Can this candidate be ruled out? | Prove `¬ G.mixedNashEquilibrium σ`. Hold the other players fixed and find an action that strictly improves one player's payoff. |
+| Can any one player gain at most ε by changing strategy alone? | Prove `OptSkill.IsApproxNash G σ ε`. Check that ε is nonnegative and bound each player's maximum deviation gain. |
+| What are the specific probabilities and expected payoffs? | Find a candidate and verify the probability constraints, expected payoff equalities, and equilibrium conditions separately. |
+| Is there a pure equilibrium? Is it unique? Does a strategy win against the worst opponent? | These are separate propositions. Exhibit a pure strategy profile, classify all equilibria, or prove a guarantee against all opponents, as required by the question. |
 
-정리 이름·공리만 요청받으면 2절의 짧은 파일로 끝내라. 구체적인 게임이나 전략을 검증할 때는 3~7절로 이어 가라.
+If the request concerns the theorem name or its axioms, use the short file in section 2. To verify a specific game or strategy, continue with sections 3–7.
 
-## 2. GameTheory 프로젝트에서 원문 그대로 확인하라
+## 2. Check the declaration in the GameTheory project
 
-이 스킬은 [math-xmum/Brouwer](https://github.com/math-xmum/Brouwer/tree/0733484a2d5abc562d22dadd403e8a9006730448)를 Lake 의존성으로 사용한다. Lean 표준 배포판만으로는 이 모듈이 생기지 않는다.
-[프로젝트 설정](../scripts/lean-game/lakefile.toml), [도구 버전](../scripts/lean-game/lean-toolchain), [의존성 잠금 파일](../scripts/lean-game/lake-manifest.json)을 함께 유지하라.
-Lean과 Mathlib은 v4.35.0이고 Brouwer의 고정 커밋은 `0733484a2d5abc562d22dadd403e8a9006730448`이다.
+This skill uses [math-xmum/Brouwer](https://github.com/math-xmum/Brouwer/tree/0733484a2d5abc562d22dadd403e8a9006730448) as a Lake dependency. Install it through the Lake project in addition to the standard Lean distribution.
+Keep the [project configuration](../scripts/lean-game/lakefile.toml), [toolchain](../scripts/lean-game/lean-toolchain), and [dependency lockfile](../scripts/lean-game/lake-manifest.json) together.
+The project pins Lean and Mathlib at v4.35.0 and Brouwer at commit `0733484a2d5abc562d22dadd403e8a9006730448`.
 
-Git과 [elan](https://github.com/leanprover/elan)을 쓸 수 있는 환경에서 시작하라. 설치된 스킬이 읽기 전용이거나 작업 중 예제를 바꾼다면 `scripts/lean-game` 폴더 전체를 쓰기 가능한 작업 폴더로 복사하라. 빌드 캐시인 `.lake`는 복사할 필요 없다. 이 폴더 안에서 다음을 실행하라.
+Start in an environment with Git and [elan](https://github.com/leanprover/elan). If the installed skill is read-only or you need to modify an example, copy the entire `scripts/lean-game` folder into a writable working directory. The `.lake` build cache can be regenerated. Run these commands in the project folder.
 
 ```sh
 lake --version
@@ -40,10 +40,10 @@ lake env lean CheckNash.lean
 lake env lean NashCertificate.lean
 ```
 
-첫 실행은 외부 소스와 Mathlib 캐시를 내려받으므로 네트워크와 디스크 공간이 필요하다. 캐시는 컴파일 시간을 단축한다. 실제 예제는 `lake build`가 검사한다. 같은 버전을 재현할 때는 `lake update`로 잠금을 갱신하지 마라.
-존재 정리만 빌드하려면 `lake build CheckNash`와 `lake env lean CheckNash.lean`을 사용하라. 이미 같은 라이브러리를 빌드한 사용자 프로젝트라면 먼저 그 프로젝트에서 짧은 파일만 실행하라. 기존 도구 버전을 임의로 바꾸지 마라.
+The first run downloads external source code and the Mathlib cache, which requires a network connection and disk space. The cache speeds up compilation. The `lake build` command checks the example files. Use the existing lockfile to reproduce the pinned versions.
+To check only the existence theorem, run `lake build CheckNash` and `lake env lean CheckNash.lean`. If a user project already builds the same library, try running the short file in that project with its existing toolchain.
 
-[CheckNash.lean](../scripts/lean-game/CheckNash.lean)의 첫 명령들은 다음과 같다.
+The first commands in [CheckNash.lean](../scripts/lean-game/CheckNash.lean) are as follows.
 
 ```lean
 import GameTheory
@@ -52,114 +52,114 @@ import GameTheory
 #print axioms ExistsNashEq
 ```
 
-`#check`로 선언의 타입을 읽고 `#print axioms`로 의존하는 공리를 확인하라. 가져온 정리가 이미 있다는 것과 이번 입력에 맞는 명제가 증명됐다는 것을 구별하라. 특정 전략을 주장할 때는 직접 작성한 최종 정리도 검사하라.
+Use `#check` to read the declaration's type and `#print axioms` to identify its axiom dependencies. Verify that the imported theorem applies to the proposition for your input. When you claim a specific strategy, inspect your own final theorem too.
 
-동봉한 프로젝트에서 Lean 4.35.0으로 `lake build`를 실행한 실제 출력이다. 파일명과 위치 표시는 생략했다.
+This is the output of `lake build` in the bundled project with Lean 4.35.0, with file names and positions omitted.
 
 ```text
 ExistsNashEq.{u_1} (G : FinGame) : ∃ σ, FinGame.mixedNashEquilibrium σ
 'ExistsNashEq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-여기서 `σ`의 타입은 `G.mixedS`다. 아래 4절의 예제가 이 타입을 명시한 채 컴파일된다. `∃`는 적어도 하나가 존재한다는 뜻이다.
+Here σ has type `G.mixedS`. The example in section 4 compiles with this type made explicit. The symbol ∃ states that at least one such σ exists.
 
-공리 목록을 읽을 때는 다음 세 이름을 구별하라. `open Classical`을 쓰는 파일에서는 `Classical.choice`가 `choice`로 짧게 출력될 수 있다.
+Read each axiom in the list according to its meaning. In a file using `open Classical`, Lean may print `choice` as a shortened form of `Classical.choice`.
 
-- `propext`는 서로 동치인 명제들을 같은 명제로 다루게 해 준다.
-- `Classical.choice`는 원소가 하나 이상 있는 타입에서 원소를 고를 수 있게 한다. 고른 값을 수치로 계산해 준다는 보장은 없다.
-- `Quot.sound`는 주어진 관계로 묶이는 원소들이 몫에서 같아진다는 원리다.
+- `propext` lets Lean treat logically equivalent propositions as equal.
+- `Classical.choice` lets you select an element of a nonempty type. Computing that element numerically requires a separate procedure.
+- `Quot.sound` identifies elements related by the given relation in the quotient.
 
-## 3. 규칙을 FinGame으로 옮겨라
+## 3. Map the game rules to FinGame
 
-[실제 Game·FinGame 선언](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/Gametheory/Nash.lean#L15-L63)과 [확률의 정의](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/Gametheory/Simplex.lean#L6-L8)를 기준으로 다음을 대조하라.
+Check how the problem maps onto the [Game and FinGame declarations](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/Gametheory/Nash.lean#L15-L63) and the [definition of probability distributions](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/Gametheory/Simplex.lean#L6-L8).
 
-| 필드 | 지문에서 가져올 것 | 점검 |
+| Field | What to take from the problem | What to check |
 |---|---|---|
-| `I`, `HI`, `FinI` | 참가자, 기본 참가자, 유한 열거 | 적어도 한 명이며 모두 열거되는가? |
-| `SS i`, `HSS i`, `FinSS i` | 사람 i의 순수 전략, 기본 전략, 유한 열거 | 누구에게나 전략이 하나 이상 있고 허용한 전략을 빠뜨리지 않았는가? |
-| `g i s` | 순수 전략 조합 s에서 i가 받는 실수 보상 | 큰 값이 유리한가? 비용이면 부호를 바꿨는가? |
-| `G.mixedS` | 사람마다 자신의 전략에 주는 분포 | 모든 가중치가 0 이상이며 각 분포 합이 1인가? |
-| `G.mixed_g i σ` | 독립 혼합에서 i의 기대 보상 | 다른 사람의 전략까지 바꾸거나 공동분포를 곱으로 바꾸지 않았는가? |
+| `I`, `HI`, `FinI` | The players, a default player, and finite enumeration | Is there at least one player, and does the enumeration include them all? |
+| `SS i`, `HSS i`, `FinSS i` | Player i's pure strategies, a default strategy, and finite enumeration | Does every player have at least one strategy? Are all permitted strategies present? |
+| `g i s` | Player i's real-valued payoff at pure strategy profile s | Does a larger value favor the player? If the problem gives costs, did you negate them? |
+| `G.mixedS` | A distribution over each player's own strategies | Are all weights nonnegative, with each distribution summing to 1? |
+| `G.mixed_g i σ` | Player i's expected payoff under independent mixing | During a unilateral deviation, do the other players' strategies stay fixed? Does the model permit a product distribution? |
 
-순차 게임의 순수 전략은 각 정보집합에서 무엇을 할지 정한 하나의 완전한 계획이다. 실제로 가지 않은 곳의 행동까지 포함하라. 관측할 수 없는 두 경우를 구별하는 계획을 허용하지 마라. 유한한 계획으로 바꾼 뒤에도 부분게임 완전성 등 추가 요건은 별도로 확인하라.
-공동 추천을 쓰는 CE·CCE, 무한 행동, 일반적인 확률게임에는 이 정리를 곧바로 적용하지 마라. [균형 개념](equilibria.md)과 [정보 제한](stochastic-games.md)을 먼저 확인하라.
+In a sequential game, a pure strategy is a complete plan specifying an action at each information set. Include actions at information sets that play never reaches. The plan must use the same action at histories the player cannot distinguish. After reducing to a finite set of plans, check any extra requirements such as subgame perfection separately.
+Games with joint recommendations such as CE and CCE, infinite action spaces, and general stochastic games require checking additional assumptions before using this theorem. See [equilibrium concepts](equilibria.md) and [information restrictions](stochastic-games.md).
 
-## 4. 존재가 목표일 때
+## 4. Use the theorem when the goal is existence
 
 ```lean
 example (G : FinGame) : ∃ σ : G.mixedS, G.mixedNashEquilibrium σ :=
   ExistsNashEq G
 ```
 
-이 타입의 예제를 함께 컴파일해 정리의 결론이 예상한 의미와 일치하는지 확인하라. 증명 안에서 하나의 균형을 고정해 추가 성질을 보이려면 `obtain ⟨σ, hσ⟩ := ExistsNashEq G`로 꺼내라. 이때 얻는 것은 균형 조건을 만족하는 어떤 σ다. 특정 숫자로 구성된 분포와 같다는 등식은 주어지지 않는다.
-존재 증명에서 `Classical.choose`로 하나를 지정해도 확률을 계산하는 실행 알고리즘이 생기지는 않는다. 값이 필요하면 [균형 찾기](equilibria.md)에서 후보를 구하고 다음 절로 넘어가라.
+Compile this example with the type made explicit and check that the conclusion has the intended meaning. To fix an equilibrium within a proof and derive an additional property, use `obtain ⟨σ, hσ⟩ := ExistsNashEq G`. This provides some σ that satisfies the equilibrium condition. Proving it equals a specified numerical distribution would require a separate argument.
+Using `Classical.choose` can select a witness from the existence proof. To compute values, find a candidate using [equilibrium methods](equilibria.md), then check the candidate as shown in the next section.
 
-## 5. 혼합 이탈을 순수 이탈로 줄여라
+## 5. Reduce mixed deviations to pure deviations
 
-[NashCertificate.lean](../scripts/lean-game/NashCertificate.lean)에 일반 정리 `OptSkill.nash_iff_pure`가 있다. 다른 파일에서 재사용하려면 이 프로젝트를 빌드하고 `import NashCertificate`를 사용하라.
+The general theorem `OptSkill.nash_iff_pure` is in [NashCertificate.lean](../scripts/lean-game/NashCertificate.lean). To reuse it in another file, build this project and use `import NashCertificate`.
 
-1. 사람 i 한 명을 골라 나머지 분포를 전부 고정하라.
-2. i가 순수 행동 a를 확률 1로 쓸 때의 보상을 D(a)라 하라. Lean에서는 `update σ i (stdSimplex.pure a)`가 이 변경이다.
-3. 후보의 현재 기대 보상을 u라 두고 모든 a에서 D(a) ≤ u를 증명하라. 확률이 0인 행동도 포함하라.
-4. 임의의 대체 분포 y에 대해 `FinGame.mixed_g_linear`가 바꾼 뒤의 보상을 Σ y(a)D(a)로 펼친다. 각 y(a)가 음이 아니므로 이 합은 Σ y(a)u = u 이하이다.
-5. 반대 방향은 모든 혼합 이탈 중 한 행동만 확률 1인 경우를 고르면 끝난다.
+1. Choose a player i and hold all other players' distributions fixed.
+2. Let D(a) be player i's payoff when playing pure action a with probability 1. In Lean, this deviation is `update σ i (stdSimplex.pure a)`.
+3. Let u be the candidate's current expected payoff. Prove D(a) ≤ u for every a, including actions with probability zero in the candidate.
+4. For any replacement distribution y, `FinGame.mixed_g_linear` expands the deviating payoff as Σ y(a)D(a). Since every y(a) is nonnegative, the sum is at most Σ y(a)u = u.
+5. For the converse, choose the mixed deviation that assigns probability 1 to a single action.
 
-따라서 균형 명제에는 `apply (OptSkill.nash_iff_pure G σ).mpr`를 쓰고 사람과 행동을 도입하라. 반박할 때는 균형 가정 h로부터 `(OptSkill.nash_iff_pure G σ).mp h i a`를 얻고, 계산한 엄격한 개선과 모순을 보여라.
-이 정리는 사람이 둘이라는 가정 없이 성립한다. 아래의 보상표를 네 칸으로 펼치는 계산만 2인 2행동 전용이다.
+To prove the equilibrium, use `apply (OptSkill.nash_iff_pure G σ).mpr` and introduce a player and an action. To refute it, obtain `(OptSkill.nash_iff_pure G σ).mp h i a` from the equilibrium hypothesis h and contradict it with the strictly higher payoff you calculated.
+The equivalence holds for any number of players covered by `FinGame`. The four-term payoff expansion below applies to two players with two actions each.
 
-### 허용 오차가 있는 경우
+### Approximate equilibrium
 
-상한 U를 유연하게 바꾸려면 `OptSkill.payoff_bound_iff_pure G σ i U`를 사용하라. U를 현재 기대 보상으로 놓으면 정확한 균형, 여기에 ε를 더하면 가산 오차 ε의 근사 균형을 검사한다.
+Use `OptSkill.payoff_bound_iff_pure G σ i U` to choose the upper bound U directly. Setting U to the current expected payoff checks exact equilibrium. Adding ε gives the check for an approximate equilibrium with additive error ε.
 
-1. 문제에서 허용한 단위의 ε를 정하라. 예를 들어 ‘0.01점’과 ‘1%’는 다르다. 보상을 배율 k > 0으로 바꾸면 해당 보상의 가산 오차도 k배로 바꿔라.
-2. `hε : 0 ≤ ε`를 증명하고 `apply (OptSkill.approx_iff_pure G σ hε).mpr`를 사용하라. 이때의 목표는 모든 사람 i와 행동 a에 대해 D(a) ≤ u + ε이다.
-3. 두 사람의 최대 이탈 이득이 각각 1/4이면 이 정의의 최소 ε는 1/4이다. 두 값을 합한 NashConv는 1/2이다. 검산기의 `deviation_gains`를 개별적으로 비교하라.
-4. 일부 행동만 검사했다면 빠진 행동에 대해서도 따로 상한을 증명하라. 휴리스틱으로 찾은 가장 좋은 이탈은 가능한 이득의 하한이므로, 개선을 못 찾은 것만으로 근사 균형을 인증할 수 없다.
+1. Specify ε in the units allowed by the problem. For example, “0.01 points” differs from “1%.” If you scale a player's payoffs by k > 0, scale that player's additive tolerance by k.
+2. Prove `hε : 0 ≤ ε` and use `apply (OptSkill.approx_iff_pure G σ hε).mpr`. The goal becomes D(a) ≤ u + ε for every player i and action a.
+3. If each of two players can gain at most 1/4 and both attain that gain, the smallest ε under this definition is 1/4. The sum of the gains, NashConv, is 1/2. Compare the individual entries in the checker's `deviation_gains`.
+4. If you check only some actions, prove an upper bound for the missing actions separately. The best deviation found by a heuristic gives a lower bound on the possible gain. Certification requires an upper bound.
 
-## 6. 같은 게임에서 좋은 후보와 반례를 모두 확인하라
+## 6. Check an equilibrium and a counterexample in the same game
 
-행과 열의 순서로 다음 보상쌍을 사용한다. `false`가 행 참가자 또는 첫 행동, `true`가 열 참가자 또는 둘째 행동이다.
+Use the following payoff pairs in row-player, column-player order. Boolean `false` denotes the row player or the first action. Boolean `true` denotes the column player or the second action.
 
-| 행 ＼ 열 | 첫 행동 | 둘째 행동 |
+| Row / column | First action | Second action |
 |---|---|---|
-| 첫 행동 | (3, 2) | (0, 0) |
-| 둘째 행동 | (0, 0) | (2, 3) |
+| First action | (3, 2) | (0, 0) |
+| Second action | (0, 0) | (2, 3) |
 
-행 분포 (3/5, 2/5), 열 분포 (2/5, 3/5)를 후보로 삼아라. 행의 두 순수 행동은 각각 3×2/5, 2×3/5를 주고, 열의 두 행동은 2×3/5, 3×2/5를 준다. 모두 6/5다. 한쪽이 확률을 어떻게 섞어도 혼자서 이득을 얻을 수 없다.
+Use row distribution (3/5, 2/5) and column distribution (2/5, 3/5) as the candidate. Against the column distribution, the row player's pure actions pay 3×2/5 and 2×3/5. Against the row distribution, the column player's pure actions pay 2×3/5 and 3×2/5. All four values are 6/5, so any unilateral mixture gives the same payoff.
 
-두 사람이 모두 반반을 쓰면 각자의 현재 기대 보상은 5/4다. 행이 첫 행동으로 고정하면 3/2를 얻는다. 이 한 명의 이득 1/4만으로도 균형을 반박할 수 있다.
-이번에는 허용 오차를 1/4로 정하라. 행의 두 순수 이탈 보상은 3/2와 1, 열은 1과 3/2다. 모두 5/4 + 1/4 이하이므로 반반 전략은 1/4-내시균형이다. 앞의 이탈이 그 경계에 도달하므로 더 작은 허용 오차는 성립하지 않는다.
+If both players mix uniformly, each has a current expected payoff of 5/4. By always taking the first action, the row player gains 1/4 and reaches 3/2. This one deviation rules out an exact equilibrium.
+Now set ε to 1/4. The row player's pure deviation payoffs are 3/2 and 1, and the column player's are 1 and 3/2. All are at most 5/4 + 1/4, so uniform play is a 1/4-Nash equilibrium. The earlier deviation attains that bound, so any smaller tolerance fails.
 
-| 이 프로젝트에서 확인할 정리 | 결론 |
+| Theorem to inspect | Conclusion |
 |---|---|
-| `some_equilibrium` | 해당 게임에 균형이 존재함 |
-| `binary_payoff` | 임의의 2×2 보상표에서 라이브러리의 기대값을 네 항으로 전개함 |
-| `candidate_payoff` | 후보에서 두 사람의 기대 보상이 각각 6/5임 |
-| `candidate_nash` | 이 후보가 모든 일방 혼합 이탈을 막음 |
-| `uniform_not_nash` | 균등 혼합이 균형이 아님 |
-| `uniform_quarter_nash` | 같은 균등 혼합에서 모든 일방 이탈의 추가 이득이 1/4 이하임 |
+| `some_equilibrium` | An equilibrium exists for the game |
+| `binary_payoff` | For any 2×2 payoff table, the library's expectation expands into four terms |
+| `candidate_payoff` | Each player's expected payoff for the candidate is 6/5 |
+| `candidate_nash` | No unilateral mixed deviation improves a player's payoff for the candidate |
+| `uniform_not_nash` | Uniform mixing fails the exact equilibrium condition |
+| `uniform_quarter_nash` | Under the same uniform profile, every unilateral deviation gains at most 1/4 |
 
-정리 이름 앞에는 `OptSkill.`을 붙여라. [Python nash 모드](tools.md)의 예제와 같은 행렬이다. 작은 분수 계산으로 표를 먼저 대조하고, Lean에서는 동일한 표·분포를 사용했는지 확인하라. 두 프로그램 사이의 자동 변환이나 Python 구현 전체의 검증까지 주장하지 마라.
+Prefix these theorem names with `OptSkill.`. This payoff matrix also appears in the [Python nash example](tools.md). Check the table first with simple rational arithmetic, then confirm that Lean uses the same table and distributions. This comparison checks the shared example. Automatic conversion between the programs and correctness of the Python implementation each require their own proof.
 
-위 표의 여섯 정리와 일반 정리 `payoff_bound_iff_pure`, `nash_iff_pure`, `approx_iff_pure`를 합쳐 총 9개를 같은 빌드에서 검사했다. 모두 `[propext, choice, Quot.sound]`에만 의존했다. 보상표나 후보를 수정하면 해당 버전을 다시 빌드해 결론과 의존 공리를 확인하라.
+The same build checked the six theorems above and the three general theorems `payoff_bound_iff_pure`, `nash_iff_pure`, and `approx_iff_pure`. All nine depend only on `[propext, choice, Quot.sound]`. If you change the payoff table or candidate, rebuild that version and check the conclusions and axiom lists.
 
-## 7. 다른 문제에 적용하라
+## 7. Apply the method to another problem
 
-- 2×2 게임이면 `binary`와 `binary_payoff`를 재사용하라. 새 이름으로 보상표와 후보를 만들고, 정리의 수치와 가정을 함께 바꿔라. 0이 아닌 보상이 대각선 밖에도 있으면 해당 칸을 모두 적어라.
-- 더 큰 게임이면 `I`와 `SS`를 유한 타입으로 선언하고 `g`를 원문의 표나 수식에 연결하라. 큰 경우에는 순수 행동 하나당 보상 상한을 주는 보조정리를 만들어라. 모든 프로필을 무조건 전개하면 표현 크기가 폭발할 수 있다.
-- 유리수 후보는 `(3/5 : ℝ)`처럼 연산할 타입을 정하라. 자연수 나눗셈을 한 뒤 실수로 바꾸면 값이 달라진다. 부동소수점 결과를 반올림했다면 바뀐 후보를 새로 검사하라.
-- ε-균형이면 `IsApproxNash`를 쓰고 허용 오차와 보상의 단위를 함께 보고하라. 과제가 정확한 균형을 요구한다면 양의 오차를 허용할 수 없다.
-- 순수균형 존재를 따질 때는 `Game.NashEquilibrium`의 정의를 보라. 혼합균형 존재로 순수균형이나 균형의 유일성을 추론하지 마라.
+- For a 2×2 game, reuse `binary` and `binary_payoff`. Define the payoff table and candidate under new names, then update the theorem's values and assumptions. Include every nonzero off-diagonal payoff.
+- For a larger game, declare `I` and `SS` as finite types and connect `g` to the original table or formula. For large instances, write lemmas bounding the payoff from each pure action. Expanding every profile can make the expressions prohibitively large.
+- Give rational expressions the intended type, as in `(3/5 : ℝ)`. Dividing in the natural numbers before casting to reals produces a different value. If a candidate came from rounding floating-point results, check the rounded candidate again.
+- For an ε-equilibrium, use `IsApproxNash` and report both the tolerance and the payoff units. Use a zero deviation tolerance when the task requires exact equilibrium.
+- To prove existence of a pure equilibrium, inspect `Game.NashEquilibrium`. Pure equilibrium and uniqueness each require a proof of their own.
 
-## 8. 실패 원인과 보고 범위를 구별하라
+## 8. Diagnose failures and report the scope
 
-| 증상 | 다음 조치 |
+| Symptom | Next step |
 |---|---|
-| `unknown module prefix 'GameTheory'` | 현재 폴더의 Lake 설정, 도구 버전, 패키지 다운로드와 빌드 완료를 확인하라. 최상위 모듈은 `GameTheory`, 하위 모듈은 `Gametheory.Nash`다. |
-| `unknown identifier` | 동명 패키지가 아닌지 확인하라. 해당 커밋에서는 `ExistsNashEq`가 최상위에 있다. |
-| 정의역 또는 타입 클래스 오류 | 사람마다 행동 타입이 다른지, 유한 열거와 기본값이 있는지, 확률 원소의 타입이 실수인지 확인하라. |
-| 식은 맞아 보이나 전술 실패 | 기대값을 먼저 분리해 정리하고 한 행동의 이탈을 따로 검사하라. 대체 전략의 참가자 인덱스와 보상표 방향을 확인하라. |
-| 빌드 도중 자원 부족 | Mathlib 캐시가 맞는 버전인지 확인하고 빌드 동시성을 낮춰라. 참고용 기존 프로젝트의 잠금 파일과 의존성을 덮어쓰지 마라. |
+| `unknown module prefix 'GameTheory'` | Check the current folder's Lake configuration, toolchain, dependency downloads, and build completion. The top-level module is `GameTheory`, and a submodule is `Gametheory.Nash`. |
+| `unknown identifier` | Check that you have the intended package. At the pinned commit, `ExistsNashEq` is a top-level declaration. |
+| Domain or type-class errors | Check whether the action type varies by player, whether a finite enumeration and default value exist, and whether the probability weights are real numbers. |
+| The expression looks right but the tactic fails | Establish the expected-payoff identity as a separate lemma and check one deviation at a time. Verify the deviating player index and the orientation of the payoff table. |
+| The build runs out of resources | Check that the Mathlib cache is for the pinned version and reduce build concurrency. Preserve the lockfile and dependencies of any existing reference project. |
 
-공리 목록에 `sorryAx`, 추가 가정으로 넣은 공리, 허용하지 않은 계산 공리가 있으면 그 사실과 범위를 밝혀라. `#print axioms`는 의존성을 출력하므로 결과를 직접 읽어야 한다. [Lean 검증 절차](lean.md)와 [공식 증명 안내](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)를 참고하라.
-실행한 파일과 정리, 성립하는 가정, 버전, 공리 목록을 남겨라. 미실행한 코드는 **예상 결과**로 표시하라. 이론적 배경은 [Lyu와 Li의 논문](https://arxiv.org/abs/2607.05987)과 [상위 프로젝트의 검사 절차](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/ARTIFACT.md)를 보라.
+If the axiom list includes `sorryAx`, user-added assumptions, or a computational axiom the task disallows, report the dependency and what it affects. Read the output of `#print axioms` directly. See the [Lean checking procedure](lean.md) and the [official proof validation guide](https://lean-lang.org/doc/reference/latest/ValidatingProofs/).
+Record the files and theorems checked, the assumptions, versions, and axiom list. Mark output from unexecuted code as **expected**. For background, see [Lyu and Li's paper](https://arxiv.org/abs/2607.05987) and the [upstream artifact validation procedure](https://github.com/math-xmum/Brouwer/blob/0733484a2d5abc562d22dadd403e8a9006730448/ARTIFACT.md).

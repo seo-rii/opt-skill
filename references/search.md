@@ -1,172 +1,172 @@
-# 제한 시간 안에 좋은 해와 전략 찾기
+# Finding good solutions and strategies within a time limit
 
-## 찾아볼 순서
+## Contents
 
-1. 합법해와 목표를 고정하기
-2. 해의 표현과 변경 연산 고르기
-3. 점수 계산과 되돌리기
-4. 국소 탐색, 타부, 반복 개선
-5. 모의 담금질
-6. 일부를 지우고 다시 채우기
-7. 빔 탐색
-8. MCTS와 PUCT
-9. 여러 후보를 진화시키기
-10. 파라미터와 코드 튜닝
-11. 알고리즘 조합과 시간 배분
-12. 실패를 보고 다음 방법 고르기
+1. Fix the feasibility rules and objective.
+2. Choose a solution representation and move operators.
+3. Check score updates and undo operations.
+4. Use local search, tabu search, and iterated improvement.
+5. Use simulated annealing.
+6. Rebuild part of a solution.
+7. Use beam search.
+8. Apply MCTS and PUCT.
+9. Evolve several candidates.
+10. Tune parameters and code.
+11. Combine algorithms and allocate time.
+12. Use failures to choose the next approach.
 
-## 1. 합법해와 목표를 고정하라
+## 1. Fix the feasibility rules and objective
 
-1. 공식 채점식을 그대로 적어라. 비용 최소화는 탐색 안에서 `S = -비용`으로 바꿔도 되지만 보고할 때는 원래 단위로 돌려라. 합계, 평균, 순위, 최악 손실을 구별하라.
-2. 처음에는 가장 단순한 합법해를 만들어라. 순서를 자유롭게 정하면 입력 순서부터, 봇이면 첫 합법수부터 시작하라. 반드시 채점기에서 통과시켜라.
-3. 현재 해 `cur`와 지금까지 찾은 최고 합법해 `best`를 따로 복사해라. 탐색이 실패하거나 시간이 끝나도 `best`를 출력할 수 있어야 한다.
-4. 무작위 실행에서 가장 높았던 한 판과 정책의 기대점수를 구별하라. 확률적 점수는 같은 정책을 반복 평가하고 [실험 절차](experiments.md)로 후보를 비교하라.
-5. 작은 입력에서는 정해와 비교하라. 동일한 목표의 정확한 점수가 증명된 최적값보다 좋으면 합법성, 채점식, 정해의 누락을 조사하라. 한 판의 보상이 최적 기대값을 넘는 것은 가능하다.
+1. Write down the official scoring formula exactly. For cost minimization, using `S = -cost` inside the search is fine. Report results in the original units. Distinguish total, mean, rank, and worst-case loss.
+2. Start with the simplest feasible solution. If the order is unconstrained, use input order. For a bot, start with the first legal move. Verify it with the judge.
+3. Keep separate copies of the current solution `cur` and the best feasible solution so far `best`. Make sure you can output `best` on search failure or timeout.
+4. Distinguish the best single game in a randomized run from the policy's expected score. To compare candidate policies, evaluate each repeatedly and follow the [experiment design](experiments.md).
+5. Compare with an exact solution on small instances. If an exactly evaluated score on the same objective is better than the proven optimum, inspect the feasibility check, scoring formula, and possible omissions in the exact solver. A single game's reward can exceed the optimal expected value.
 
-총 시간이 2초라면 모든 2초를 탐색에 쓰지 마라. 입력, 해 복사, 최종 검사, 출력에 실제 걸리는 시간을 먼저 재고 그만큼 남겨라. 시간 확인에는 되돌아가지 않는 시계가 적합하다.
+With a total time limit of 2 seconds, measure and reserve time for input, copying the solution, final validation, and output. Use a monotonic clock to track elapsed time.
 
-## 2. 해의 표현과 변경 연산을 골라라
+## 2. Choose a solution representation and move operators
 
-| 해의 형태 | 처음 시도할 변경 | 지켜야 할 조건 |
+| Solution type | Moves to try first | Constraints to maintain |
 |---|---|---|
-| 방문 순서와 순열 | 두 위치 교환, 하나 꺼내 삽입, 연속 구간 뒤집기 | 모든 항목이 정확히 한 번 나오는지 확인하라. |
-| 물건의 선택 집합 | 하나 넣기·빼기, 선택한 것과 안 한 것 교환 | 개수·용량 제한을 확인하라. 교환만 하면 선택 개수가 바뀌지 않는다. |
-| 기계별 작업 배치 | 작업 이동, 두 작업 교환, 순서 변경 | 선행 작업, 시간 겹침, 기계 자격을 확인하라. |
-| 격자와 그래프 | 칸의 값 변경, 경로 일부 교체, 간선 교환 | 연결성, 중복 방문, 고정 칸 등 전체 제약을 다시 보라. |
-| 실수 가중치 | 한 좌표 조절, 여러 좌표 동시 이동 | 단위와 범위를 맞추고 확률은 합이 1이 되게 하라. |
+| Visit order or permutation | Swap two positions, remove and reinsert an item, or reverse a contiguous segment | Every item occurs exactly once. |
+| Set of selected items | Add or remove an item, or swap one selected item for an unselected item | Check cardinality and capacity. Swaps alone preserve the selected count. |
+| Assignment and ordering of jobs on machines | Relocate a job, swap two jobs, or reorder jobs | Check precedence, time overlap, and machine eligibility. |
+| Grid or graph | Change a cell value, replace a path segment, or exchange edges | Recheck constraints such as connectivity, repeated visits, and fixed cells. |
+| Real-valued weights | Adjust one coordinate or several coordinates together | Respect units and ranges, and keep probabilities normalized to sum to 1. |
 
-- 변경으로 어느 합법해에서 어느 합법해까지 갈 수 있는지 살펴라. 이웃을 너무 제한하면 다른 선택 개수나 다른 연결 형태에 도달하지 못한다.
-- 가능한 한 합법성을 유지하는 연산을 써라. 복구 연산을 쓴다면 같은 실패 부분을 계속 고치는지, 복구가 모든 후보를 비슷하게 만드는지 기록하라.
-- 일시적으로 제약 위반을 허용할 때는 위반량과 원래 점수를 따로 저장하라. 벌점 가중치가 큰 수치라는 이유로 제약을 보장한다고 생각하지 마라. 최종 `best`는 원래 규칙으로 합법성을 확인하라.
-- 우선순위가 있는 목표는 튜플로 비교하거나 순서대로 풀어라. 가중합으로 바꾸려면 앞 목표의 한 단위가 뒤 목표의 가능한 전체 변화를 이긴다는 경계를 증명하라.
+- Check which feasible solutions can reach which others through your move operators. Restrictive neighborhoods can rule out different cardinalities or connectivity patterns.
+- Use feasibility-preserving operators when possible. If you use repair, record whether it repeatedly fixes the same failures or makes all candidates look alike.
+- If temporary violations are allowed, store their sizes separately from the original score. A large penalty weight alone does not ensure feasibility. Check the final `best` against the original rules.
+- For prioritized objectives, compare tuples or optimize in priority order. To use a weighted sum, prove a bound showing that one unit of a higher-priority objective outweighs all possible variation in later objectives.
 
-## 3. 점수 계산과 되돌리기를 먼저 맞춰라
+## 3. Check scoring and undo operations first
 
-1. 처음에는 변경 후 전체 점수를 다시 계산하라. 충분히 대조한 다음 바뀐 부분의 증감만 계산하라.
-2. 변경 전에 영향받는 값들을 저장하라. 거절하면 배열, 역색인, 비용, 자원량, 캐시를 모두 복원하라. 바꾸고 되돌린 상태가 원본과 같은지 확인하라.
-3. 수천 번 변경한 중간 상태에서도 전체 채점과 증분 채점이 같은지 검사하라. 부동소수점 누적 오차가 있으면 주기적으로 전체 값을 다시 구하라.
-4. 상태 복사가 병목이면 변경 목록과 되돌리기를 써라. 두 방법의 실제 실행 시간을 비교하라. 너무 느린 출력과 로그도 탐색 횟수를 줄인다.
+1. At first, recompute the entire score after every move. Switch to computing only the score change after checking against full recomputation.
+2. Save the affected values before applying a move. If the move is rejected, restore the arrays, reverse indexes, cost, resource counts, and caches. Verify that applying and undoing a move restores the original state.
+3. Compare full and incremental scoring at intermediate states after thousands of moves too. If floating-point error accumulates, periodically recompute the full value.
+4. If copying states is a bottleneck, try a list of changes and an undo operation. Benchmark both methods. Slow output and logging can also cut the number of search iterations.
 
-**경로 뒤집기의 예**를 확인하라. 대칭 거리에서 `(a,b)`, `(c,d)`를 끊고 가운데 구간을 뒤집어 `(a,c)`, `(b,d)`로 잇는 2-opt 변경은 새 두 간선 합에서 옛 두 간선 합을 빼면 된다. 옛 길이가 7+6, 새 길이가 3+4이면 비용은 6 감소한다. 방향별 비용이 다르면 뒤집힌 내부 간선들의 비용도 모두 변한다. 인접한 절단점, 첫끝 연결, 길이 2 이하도 따로 검사하라.
+**Check a path reversal example.** For symmetric distances, a 2-opt move removes `(a,b)` and `(c,d)`, reverses the segment between them, and inserts `(a,c)` and `(b,d)`. Compute the cost change by subtracting the old edge total from the new one. If the old lengths are 7+6 and the new lengths are 3+4, the cost falls by 6. If costs depend on direction, every reversed internal edge can change cost too. Test adjacent cut points, wraparound edges, and lengths of 2 or less separately.
 
-## 4. 국소 탐색과 반복 개선을 시작하라
+## 4. Start with local search and iterated improvement
 
-- **첫 개선**은 후보를 순서대로 보다가 좋아지는 첫 변경을 적용한다. 빨리 반복할 수 있고 검사 순서의 영향을 받는다. 순서를 무작위화하는 방법도 비교하라.
-- **최고 개선**은 한 단계의 이웃을 모두 보고 가장 좋은 변경을 적용한다. 이웃을 훑는 시간이 비싸면 첫 개선이 더 많은 이동을 시도할 수 있다.
-- 개선량이 0인 이동을 무제한 허용하면 같은 상태를 반복할 수 있다. 동점 이동 횟수나 최근 상태를 관리하라. 선택한 이웃에 좋은 수가 없다는 사실만으로 전역 최적을 주장하지 마라.
+- **First improvement** considers moves in order and applies the first improving move. It can complete iterations quickly and is sensitive to the order. Compare with randomized ordering as well.
+- **Best improvement** examines the whole neighborhood at each step and applies the best move. If scanning the neighborhood is expensive, first improvement can make more moves in the same time.
+- Allowing unlimited moves with zero improvement can lead to cycles. Limit the number of tie moves or track recent states. A neighborhood with no improving moves establishes only local optimality with respect to that neighborhood.
 
-**타부 탐색**은 최근에 되돌렸던 선택을 잠깐 금지해라. 예를 들어 방금 기계 A에서 B로 옮긴 작업을 몇 번의 이동 동안 A로 되돌리지 못하게 한다. 금지 기간과 금지할 속성을 적어라. 최고 합법해를 확실히 개선하는 이동은 금지를 풀어주는 기준을 둘 수 있다. 모든 이동이 금지됐을 때 기간을 줄이거나 새로 시작하는 규칙도 정하라.
+**For tabu search,** temporarily forbid a recent choice from being reversed. For example, after moving a job from machine A to B, forbid moving it back to A for several moves. Specify the tabu tenure and the attribute that becomes tabu. You can allow exceptions for moves that strictly improve the best feasible solution. Decide whether to shorten the tenure or restart when all moves are tabu.
 
-**반복 국소 탐색(ILS)**은 다음 순서로 실행하라.
+**For iterated local search (ILS),** follow these steps.
 
-1. 초기해를 국소 최적까지 개선하라.
-2. 두세 번의 큰 교환 등으로 해를 흔들어라. 바로 같은 국소 최적으로 돌아오면 흔드는 범위를 키워라.
-3. 다시 국소 탐색하고 기존 해를 유지할지 새 해로 이동할지 정하라. 전체 최고해는 따로 보존하라.
+1. Improve the initial solution to a local optimum.
+2. Perturb the solution, for example with two or three large swaps. Increase the perturbation if the search immediately returns to the same local optimum.
+3. Run local search again, then decide whether to keep the old solution or move to the new one. Save the best overall solution separately.
 
-**가변 이웃 탐색(VNS)**은 한 항목 이동, 두 항목 교환, 구간 교체처럼 이웃을 순서대로 키워라. 개선되면 작은 이웃으로 돌아가라. 큰 이웃을 정의했다고 전부 열거해야 하는 것은 아니다. 표본 개수와 시간을 제한해라.
+**For variable neighborhood search (VNS),** visit successively larger neighborhoods, such as one-item relocations, two-item swaps, and segment replacements. Return to a small neighborhood after an improvement. Sampling from a large neighborhood is an option. Limit the sample count and search time.
 
-처음부터 모든 방법을 섞지 마라. 작은 교환만 쓰는 기준을 만들고 한 가지 변경을 추가해 좋아지는 입력과 나빠지는 입력을 확인하라.
+Start with a baseline using simple swaps. Add one technique at a time to see which inputs improve and which regress.
 
-## 5. 모의 담금질로 낮은 점수도 잠시 받아들여라
+## 5. Accept a temporary score reduction with simulated annealing
 
-클수록 좋은 점수에서 `Δ = S(next) - S(cur)`를 계산하라. `Δ ≥ 0`이면 받아들이고, 음수면 확률 `exp(Δ/T)`로 받아들여라. `T`는 양수여야 한다. 비용 최소화에서 부호를 반대로 넣지 마라.
+For a score to maximize, compute `Δ = S(next) - S(cur)`. Accept a move if `Δ ≥ 0`. Otherwise, accept it with probability `exp(Δ/T)`, where `T` must be positive. For cost minimization, use the difference in the negative cost to preserve the sign convention.
 
-1. 초기해 근처에서 실제 손해 폭을 측정하라. 예를 들어 5점 손해를 처음에 80%, 마지막에 1% 수용하려면 `T = -5 / ln(확률)`을 써라.
-2. 이 경우 시작 온도는 약 22.4071, 끝 온도는 약 1.08574다. 진행 비율 t가 0~1일 때 `T(t) = T시작 × (T끝/T시작)^t`로 낮추면 중간 온도는 약 4.93236이다.
-3. 점수 규모나 변경 종류가 달라지면 온도를 다시 맞춰라. 점수를 100배 해 놓고 온도를 그대로 두면 나쁜 수를 받아들이는 빈도가 달라진다.
-4. 수용률, 개선 횟수, 최고 기록이 마지막으로 바뀐 시점을 기록하라. 시작부터 모두 거절하면 온도가 너무 낮거나 이웃이 지나치게 크다. 끝까지 계속 흔들리면 끝 온도를 낮춰라.
-5. 멈춘 뒤 다시 가열하거나 여러 번 시작할 수 있다. 각 실행에 실제 시간을 배분해라. 제한 시간의 경험적 성능을 보고하고, 유한 횟수의 실행을 전역 최적성 증명으로 해석하지 마라.
+1. Measure typical losses near the initial solution. For example, to accept a 5-point loss with probability 80% at the start and 1% at the end, use `T = -5 / ln(probability)`.
+2. This gives an initial temperature of about 22.4071 and a final temperature of about 1.08574. At completion fraction t between 0 and 1, use `T(t) = T_start × (T_end/T_start)^t` to cool. The halfway temperature is about 4.93236.
+3. Recalibrate the temperature when the score scale or type of move changes. Multiplying scores by 100 with the same temperature changes the rate of accepting worse moves.
+4. Record the acceptance rate, number of improvements, and when the best score last changed. If moves are rejected from the start, the temperature may be too low or the neighborhood too large. If the solution keeps fluctuating until the end, lower the final temperature.
+5. You can reheat after stalling or use several starts. Allocate actual time to each run. Report empirical performance within the time limit. A finite set of runs alone leaves global optimality unproved.
 
-## 6. 일부를 지우고 다시 채워라
+## 6. Rebuild part of a solution
 
-**대규모 이웃 탐색(LNS)**을 쓸 때는 해 일부를 풀어 주고 나머지를 고정하라. 배송 고객 5명을 지우거나 충돌이 잦은 작업 묶음을 해제하는 식이다.
+In **large neighborhood search (LNS)**, free part of the solution and keep the rest fixed. For example, remove five delivery customers or unassign a group of jobs with frequent conflicts.
 
-1. 지울 부분을 무작위, 높은 비용, 서로 가까운 항목 등 여러 방식으로 만들어라.
-2. 가장 싼 자리에 다시 넣거나 작은 부분을 완전탐색·DP·CP-SAT으로 풀어라. 각 복구의 시간 한도를 두어라.
-3. 가장 좋은 삽입과 두 번째 삽입의 비용 차가 큰 항목을 먼저 넣는 방법도 시험하라. 지금 놓치면 대안이 비싸지는 항목을 먼저 처리하는 방식이다.
-4. 복구 실패 시 이전 해로 돌아가라. 일부를 정확히 풀었어도 고정한 나머지를 바꾸면 더 좋아질 수 있다.
-5. 적응형 LNS에서는 각 제거·복구 조합이 낸 개선량과 시간을 기록하고 다음 선택 비중을 바꿔라. 초기에 운 좋았던 조합만 고정하지 말고 다른 조합을 시험할 몫을 남겨라.
+1. Select the items to remove in different ways, such as randomly, by high cost, or by proximity.
+2. Reinsert items in the cheapest positions or solve a small subproblem using exhaustive search, DP, or CP-SAT. Put a time limit on each repair.
+3. Try inserting items with the largest cost difference between the best and second-best positions first. This prioritizes items whose alternatives would become expensive if their best position were lost.
+4. Revert to the previous solution if repair fails. Even an exact subproblem solution can improve further if you change the fixed parts.
+5. In adaptive LNS, track the improvement and time for each removal and repair pair and adjust how often you choose it. Keep some budget for trying other pairs even if one was initially lucky.
 
-[LNS 원문](https://orbit.dtu.dk/en/publications/large-neighborhood-search-2/)을 참고하라. 부분 문제를 크게 만들수록 한 번의 개선 가능성과 복구 비용이 함께 커지므로 같은 전체 시간에서 비교하라.
+See the [original LNS reference](https://orbit.dtu.dk/en/publications/large-neighborhood-search-2/). Larger subproblems increase both improvement potential and repair cost, so compare under the same total time budget.
 
-## 7. 빔 탐색으로 여러 미래를 남겨라
+## 7. Keep multiple futures with beam search
 
-1. 시작 상태에서 합법적인 다음 선택을 펼쳐라. 완료된 해는 공식 점수로 기록하라.
-2. 같은 미래를 가진 상태만 합쳐라. 차례, 자원, 남은 항목, 반복 기록이 다르면 다음 수가 달라질 수 있다. 부모 번호를 저장하면 전체 경로를 매번 복사하지 않아도 복원할 수 있다.
-3. 누적 점수와 남은 점수 추정치로 순위를 매기고 최대 B개를 남겨라. 앞 B개가 거의 같은 상태면 특성별로 일부 자리를 나누는 방법을 비교하라.
-4. 끝까지 가기 어려우면 현재 후보들을 빠른 탐욕법으로 완성하라. 깊이별 최대 후보 수, 메모리, 마지막 완성 시간을 재라.
-5. 추정치는 순서를 정하는 데 쓸 수 있다. 그것이 모든 후속 점수의 상한임을 증명하지 않았다면 영구 가지치기 근거로 쓰지 마라.
+1. From the starting state, expand all legal next choices. Record complete solutions at their official scores.
+2. Merge only states with equivalent continuations. Turns, resources, remaining items, and repetition records can affect the next moves. Store parent identifiers to reconstruct the path without copying it at every step.
+3. Rank by cumulative score and estimated remaining score, keeping at most B candidates. If the top B are nearly identical, consider reserving some slots for different features.
+4. If reaching the end is difficult, complete current candidates with a fast greedy method. Measure the maximum beam size per depth, memory use, and time for final completion.
+5. Use estimates to order candidates. Permanent pruning based on an estimate requires proof that it bounds all descendant scores.
 
-폭 8에서 좋은 해를 놓쳤다고 무조건 16으로 늘리지 마라. 같은 2초 안에 탐색 깊이가 절반으로 줄 수 있다. 폭, 추정식, 중복 제거를 따로 바꿔라. 상태를 지배한다고 버리려면 어느 후속 선택도 남긴 후보가 더 불리하지 않음을 증명하라.
+If a beam of width 8 misses a good solution, check the effect of width 16 under the same 2-second limit. The reachable depth might fall by half. Vary width, evaluation, and deduplication separately. To prune a dominated state, prove that each of its possible continuations can be matched by a retained candidate with no worse result.
 
-## 8. MCTS와 PUCT를 올바른 대상에 써라
+## 8. Apply MCTS and PUCT to the right model
 
-MCTS에는 합법수 생성과 다음 상태 계산이 빠른 시뮬레이터가 필요하다. 먼저 유한 순차 완전정보 게임에 적용하라. 우연, 비공개 정보, 동시 선택은 [확률 게임](stochastic-games.md)과 [균형](equilibria.md)의 모델을 따라라.
+MCTS needs a simulator that quickly generates legal moves and computes successor states. Start with finite sequential games of perfect information. For chance, private information, and simultaneous choices, use the models in [Stochastic games](stochastic-games.md) and [Equilibria](equilibria.md).
 
-**네 단계를 반복하라.**
+**Repeat these four steps.**
 
-1. 선택 단계에서 미방문 합법수를 우선 방문하라. 모두 방문했다면 `Q + c√(ln N / n)`이 큰 수를 골라라. N은 부모 방문 수, n은 그 간선 방문 수, Q는 그 수를 고른 플레이어의 평균 보상이다. 0으로 나누거나 ln 0을 계산하지 마라.
-2. 새 간선과 다음 상태를 추가하라. 우연 노드는 정해진 확률로 뽑아라. 우연 결과 중 높은 점수를 고르면 다른 게임을 풀게 된다.
-3. 빠른 정책으로 끝까지 실행하거나 가치함수로 평가하라. 어디서 잘랐는지와 반환값이 어느 플레이어 기준인지 고정하라.
-4. 경로의 방문 수와 보상을 갱신하라. 추가 턴이면 부호를 자동으로 뒤집지 마라. 같은 상태를 공유할 때 간선 통계와 루프 처리를 점검하라.
+1. During selection, prioritize unvisited legal moves. Once all have been visited, choose a move with high `Q + c√(ln N / n)`. N is the parent visit count, n is the edge visit count, and Q is the average reward from the point of view of the player choosing that move. Evaluate the formula only when N and n are positive.
+2. Add the new edge and successor state. Sample chance outcomes at their specified probabilities. Picking a high-scoring chance outcome changes the game.
+3. Roll out to the end with a fast policy or evaluate with a value function. Specify the cutoff and whose perspective the return value uses.
+4. Update visits and rewards along the path. An extra turn keeps the player's reward perspective. When sharing state nodes, check edge statistics and loop handling.
 
-N=25, c=1에서 A의 Q=0.6,n=20이고 B의 Q=0.4,n=5이면 UCT 점수는 약 1.00118과 1.20236이다. 아직 덜 본 B를 선택한다. 탐색 보너스를 보상 상한이나 실제 승률로 읽지 마라. 보상의 단위가 바뀌면 c도 다시 조정하라.
+For N=25 and c=1, suppose A has Q=0.6,n=20 and B has Q=0.4,n=5. The UCT scores are approximately 1.00118 and 1.20236. The search chooses the less-explored B. Use the exploration bonus for search priority. An actual win rate or payoff upper bound requires separate computation. Retune c when reward units change.
 
-[AlphaZero](https://arxiv.org/pdf/1712.01815)에 쓰인 **PUCT**는 정책이 주는 사전 확률 P를 쓰며 흔한 선택식은 `Q + c P√N/(1+n)`이다. 위 예에서 P가 0.8,0.2이면 점수는 약 0.79048,0.56667이다. 미방문 값의 초기화, 동점 처리, 불법수 제거와 확률 재정규화를 명시하라. 사전 확률 0인 수가 영원히 무시되지 않도록 사용하는 구현의 탐색 규칙을 확인하라.
+**PUCT**, used by [AlphaZero](https://arxiv.org/pdf/1712.01815), takes a policy prior P. A common selection formula is `Q + c P√N/(1+n)`. With priors 0.8 and 0.2 for the two moves above, the scores are about 0.79048 and 0.56667. Specify initialization of unvisited values, tie-breaking, illegal move removal, and probability renormalization. Check the implementation's exploration rule to ensure moves with zero prior probability still get considered.
 
-- 마지막에는 루트에서 방문 수가 가장 큰 수를 기본 후보로 삼아라. 학습용 자기대전에서 확률적으로 고르는 규칙과 실제 평가에서 고르는 규칙을 구분하라.
-- 의도적으로 섞는 탐색 잡음은 학습과 평가에 맞게 설정하라. 이전 턴의 트리를 재사용하려면 실제 상태와 관측이 일치하는 가지로 이동하라.
-- 상대의 치명적인 한 수를 시뮬레이션이 자주 놓치면 위협 검사, 짧은 정확 탐색, 전술에 강한 기본 정책을 추가해라. 같은 시간으로 비교하라.
-- 숨은 상태를 여러 개 추출해 풀더라도 자신의 과거 행동과 관측 이력이 같으면 같은 행동 분포가 나와야 한다. 각 숨은 상태를 알고 선택한 최선의 수들을 평균하면 실제로 실행할 수 없는 전략을 만들 수 있다.
+- For the final decision, use the most visited move at the root as the default candidate. Specify separately the random selection rule for training self-play and the choice rule for evaluation.
+- Set exploration noise appropriately for training and evaluation. To reuse a tree from a previous turn, follow the branch matching the actual state and observations.
+- If simulations frequently miss a decisive opponent move, add threat checks, short exact search, or a tactically stronger rollout policy. Compare at equal time.
+- If you sample several hidden states, the action distribution still has to agree whenever the player's action and observation history is the same. Averaging actions chosen with full knowledge of each hidden state can produce a strategy that cannot be executed under the actual information constraints.
 
-[UCT 원논문](https://aima.eecs.berkeley.edu/~russell/classes/cs294/s11/readings/Kocsis%2BSzepesvari%3A2006.pdf)과 [OpenSpiel 구현](https://github.com/google-deepmind/open_spiel/blob/master/open_spiel/python/algorithms/mcts.py)을 참고하라. 논문의 수렴 가정과 구현의 변경점을 확인하라. 유한 탐색에서의 경험적 좋은 수와 증명된 게임 가치는 따로 보고하라.
+See the [original UCT paper](https://aima.eecs.berkeley.edu/~russell/classes/cs294/s11/readings/Kocsis%2BSzepesvari%3A2006.pdf) and the [OpenSpiel implementation](https://github.com/google-deepmind/open_spiel/blob/master/open_spiel/python/algorithms/mcts.py). Check the convergence assumptions and the implementation's departures from the paper. Report empirically good moves from finite search separately from proven game values.
 
-## 9. 여러 후보를 진화시켜라
+## 9. Evolve several candidates
 
-**유전 알고리즘**은 여러 해를 유지할 가치가 있고 해의 일부를 섞어도 유용한 구조가 남을 때 시도하라.
+Try a **genetic algorithm** when keeping several solutions is useful and recombining their parts preserves valuable structure.
 
-1. 다른 방법으로 만든 합법해 여러 개를 초기 집단에 넣어라. 복제본만 많으면 탐색 범위가 좁다.
-2. 좋은 후보를 선택하되 일부 다른 후보도 남겨라. 부모를 복사한 뒤 교차와 변이를 적용하라.
-3. 순열에는 순열 전용 교차를 써라. `[1,2,3,4]`와 `[4,3,2,1]`을 절반씩 단순히 붙이면 `[1,2,2,1]`이 된다. 중복과 누락을 고치는 과정도 평가하라.
-4. 선택 집합에는 비트 반전, 순열에는 교환·삽입, 실수에는 잡음 같은 변이를 써라. 바꾼 해의 이전 점수 캐시를 지워라.
-5. 세대마다 최고 합법해를 보존하고 다양성을 재라. 교차한 뒤 짧은 국소 탐색을 붙인 조합도 비교하라. [DEAP의 연산](https://deap.readthedocs.io/en/master/api/tools.html)은 자료형과 복사 방식을 확인하고 써라.
+1. Initialize a population with several feasible solutions from different methods. A population of clones explores little.
+2. Favor strong candidates during selection while retaining some diversity. Copy the parents before applying crossover and mutation.
+3. For permutations, use a permutation-specific crossover operator. Concatenating halves of `[1,2,3,4]` and `[4,3,2,1]` can yield `[1,2,2,1]`. Account for any repair of duplicates and omissions when evaluating the approach.
+4. For mutation, try bit flips on selection sets, swaps and insertions on permutations, and noise on real values. Invalidate the score cache for a changed solution.
+5. Keep the best feasible solution from each generation and measure diversity. Compare adding a short local search after crossover. Check data types and copying behavior when using the [DEAP operators](https://deap.readthedocs.io/en/master/api/tools.html).
 
-**CMA-ES**는 상관된 실수 파라미터를 조정할 때 검토하라. 평균과 공분산으로 여러 벡터를 뽑아 평가하고 좋은 방향으로 분포를 갱신한다. 변수의 단위와 초기 이동 폭을 맞추고 경계 처리를 정하라. 배정 순열을 그대로 실수 벡터로 넣어 반올림하면 합법성과 주변 구조가 깨질 수 있다. [저자 튜토리얼](https://arxiv.org/abs/1604.00772)을 보고 연속·혼합 정수 지원 범위를 선택한 구현에서 확인하라.
+Consider **CMA-ES** for correlated real-valued parameters. It samples vectors from a distribution described by a mean and covariance and updates the distribution toward better directions. Set compatible units and initial step sizes and specify boundary handling. Treating an assignment permutation as a real vector and rounding can break feasibility and neighborhood structure. Consult the [authors' tutorial](https://arxiv.org/abs/1604.00772) and verify the continuous and mixed-integer support of the chosen implementation.
 
-여러 목표를 함께 다루려면 한 목표가 좋아질 때 다른 목표를 얼마나 희생하는지 원문에서 정하라. Pareto 집합을 구해도 최종적으로 어느 해를 출력할지는 추가 기준이 필요하다.
+For multiple objectives, determine how much one objective can be sacrificed to improve another according to the original problem. A Pareto set still needs a decision rule for which solution to output.
 
-## 10. 파라미터와 코드를 체계적으로 튜닝하라
+## 10. Tune parameters and code systematically
 
-| 바꾸려는 것 | 첫 접근 | 주의점 |
+| What to change | Initial approach | Considerations |
 |---|---|---|
-| 선택지가 적은 정수·범주 | 작은 격자나 무작위 탐색 | 필요 없는 조합은 조건부로 제외하라. |
-| 여러 종류의 파라미터 | Optuna의 TPE 등을 검토하라 | 점수 부호, 탐색 범위, 무효 조합을 먼저 맞춰라. |
-| 상관된 연속 가중치 | CMA-ES 등을 검토하라 | 각 변수의 크기를 비슷하게 맞춰라. |
-| 평가 함수의 식과 전략 코드 | ShinkaEvolve의 변경 범위를 정하라 | 공식 채점기와 검증 데이터를 후보 코드가 바꾸지 않게 하라. |
+| Integer and categorical parameters with few choices | Small grid or random search | Exclude combinations that do not apply using conditional parameter definitions. |
+| Several types of parameters | Consider Optuna's TPE | Align the score direction, search ranges, and invalid combinations first. |
+| Correlated continuous weights | Consider CMA-ES | Set variables to similar scales. |
+| Evaluation formulas and strategy code | Define what ShinkaEvolve may change | Keep the official judge and validation data outside the candidate code's change scope. |
 
-- 온도, 학습률처럼 크기 차가 큰 양수는 로그 범위에서 뽑을 수 있다. 빔 폭과 시간은 단조롭게 좋다고 가정하지 마라.
-- 싼 평가로 후보를 줄이고 남은 후보에 큰 예산을 쓸 수 있다. 작은 입력이나 짧은 시간에서의 순위가 최종 순위와 맞는지 먼저 확인하라.
-- 초반 점수가 낮아도 나중에 좋아지는 전략이 있다. 조기 중단은 같은 진행도에서 비교하고 지연된 개선을 놓치는지 점검하라. [Optuna의 sampler·pruner 문서](https://optuna.readthedocs.io/en/stable/tutorial/10_key_features/003_efficient_optimization_algorithms.html)를 확인하라.
-- [Pahcer](https://github.com/terry-u16/pahcer)로 AHC식 시드 채점을 묶거나 [ShinkaEvolve](https://github.com/SakanaAI/ShinkaEvolve)로 코드 후보를 생성할 수 있다. 도구가 없으면 버전별 실행과 결과 기록을 직접 작성하라.
-- [ALE-Bench MCP](https://github.com/SakanaAI/ALE-Bench/blob/main/docs/mcp_server.md)의 최종 비공개 평가를 소모하기 전에 후보를 확정하라. 그곳의 예산 규칙을 다른 대회에 임의로 적용하지 마라.
+- Sample positive parameters with large scale differences, such as temperature or learning rate, on a logarithmic scale. Check how performance changes with beam width and time budget before assuming monotonic improvement.
+- A cheap evaluation can narrow the field before spending a larger budget on survivors. Verify that rankings on small inputs or short runs agree with the final ranking.
+- Some strategies start with low scores and improve later. For early stopping, compare candidates at equivalent progress and check for delayed improvement. See the [Optuna sampler and pruner documentation](https://optuna.readthedocs.io/en/stable/tutorial/10_key_features/003_efficient_optimization_algorithms.html).
+- Use [Pahcer](https://github.com/terry-u16/pahcer) to batch AHC-style seeded tests or [ShinkaEvolve](https://github.com/SakanaAI/ShinkaEvolve) to generate code candidates. If the tools are unavailable, run each version and record the results directly.
+- Finalize the candidate before using a private final evaluation in [ALE-Bench MCP](https://github.com/SakanaAI/ALE-Bench/blob/main/docs/mcp_server.md). Check the applicable budget rules for each contest.
 
-## 11. 여러 알고리즘과 시간 예산을 조합하라
+## 11. Combine algorithms and allocate the time budget
 
-1. 같은 예산으로 탐욕, 국소 탐색, 빔 등 다른 구조의 기준을 비교하라. 실패 유형이 다른 후보를 남겨라.
-2. 입력의 크기, 밀도, 제약의 빡빡함으로 어느 방법이 좋은지 보라. 선택 규칙을 튜닝 데이터에서 만들고 새 입력에서 평가하라.
-3. 먼저 빠른 방법으로 합법해를 얻고 남은 시간에 다른 방법으로 개선할 수 있다. 뒤 방법에 해를 전달할 때 모든 제약과 점수 정의가 같은지 검사하라.
-4. 짧은 구간마다 개선량과 걸린 시간을 보고 다음 시도의 시간을 배분할 수 있다. 늦게 좋아지는 방법도 있으므로 초반 개선률만으로 완전히 제외하지 마라.
-5. 여러 실행의 최고해를 고르면 그 실행들의 시간과 메모리를 전부 예산에 포함하라. 같은 CPU 코어에서 병렬로 많이 실행하면 각 탐색이 느려진다.
+1. Compare baselines with different structures under the same budget, such as greedy search, local search, and beam search. Keep candidates with different failure modes.
+2. Check which method works better according to input size, density, and tightness of constraints. Build a selection rule from tuning data and evaluate it on fresh inputs.
+3. A quick method can find a feasible solution first, and another method can improve it in the remaining time. When passing a solution between methods, check that their constraints and scoring definitions agree.
+4. You can allocate time to later attempts based on improvement and time spent during short periods. Leave room for methods that improve late, even if their early rate is low.
+5. When taking the best solution from several runs, include the time and memory of all runs in the budget. Running many searches in parallel on one CPU core slows each of them.
 
-## 12. 관찰에서 다음 행동을 골라라
+## 12. Choose the next step based on what you observe
 
-| 관찰 | 먼저 확인할 것 | 바꿀 후보 |
+| Observation | What to check first | Possible change |
 |---|---|---|
-| 개선이 전혀 없다 | 증감 부호, 이웃의 합법성, 복구 오류 | 큰 이웃, 다른 초기해, 담금질 |
-| 점수는 높은데 제출이 실패한다 | 최종 합법성, 출력, 시간·메모리 | 마지막 검사 시간 확보, 최고해 복사 |
-| 탐색 횟수가 많아도 약하다 | 평가식이 목표와 맞는지, 전술 실패 | 평가식, 정확한 짧은 탐색, 기본 정책 |
-| 특정 입력만 크게 악화된다 | 입력별 변화와 재현 기록 | 조건별 방법 선택, 약점 전용 이웃 |
-| 여러 방법을 붙이니 느려졌다 | 복사·검사·스레드·메모리 병목 | 불필요한 조합 제거, 예산 재배분 |
-| 최적성까지 요구된다 | 전역 상하한 또는 모든 대응의 증명 | [증명 절차](proof.md)로 이어가라. |
+| No improvement | Sign of the score change, move legality, repair errors | Larger neighborhood, different initial solution, annealing |
+| A high score but a failed submission | Final legality, output, time, and memory | Reserve final validation time and copy the best solution |
+| Weak results despite many search steps | Objective alignment and tactical failures | Evaluation function, short exact search, rollout policy |
+| Large regressions on particular inputs | Per-input changes and reproduction logs | Select a method by input conditions or use a neighborhood targeting that weakness |
+| Combined methods are slower | Copying, validation, threading, and memory bottlenecks | Remove unhelpful combinations and reallocate the budget |
+| Optimality is also required | Global lower and upper bounds or a proof covering all responses | Continue with [Proof methods](proof.md). |
 
-최종 보고에는 실제 예산, 점수의 집계 방식, 실패 횟수, 새 입력의 결과를 포함하라. 검증한 범위에 맞는 결론을 [실험 절차](experiments.md)에서 골라라.
+In the final report, include the actual budget, score aggregation, number of failures, and results on new inputs. Use [Experiment design](experiments.md) to choose a conclusion supported by the scope of validation.

@@ -1,166 +1,166 @@
-# 점수가 좋아졌는지 공정하게 확인하기
+# Testing fairly whether scores improved
 
-## 찾아볼 순서
+## Contents
 
-1. 무엇에 대한 결론인지 정하기
-2. 실험표와 예산 만들기
-3. 튜닝과 마지막 검증 나누기
-4. 같은 입력과 난수로 짝지어 비교하기
-5. 대전과 상대 가중치 맞추기
-6. 평균과 공식 점수 계산하기
-7. 불확실성과 신뢰구간 읽기
-8. 여러 후보와 중간 확인 다루기
-9. 큰 손실, 실패, 실행 시간 다루기
-10. 원인을 찾는 비교와 정보 누출 검사
-11. 자기대전과 최적 대응 평가
-12. 실행 결과 보고하기
+1. Define the scope of the conclusion.
+2. Set up an experiment log and budget.
+3. Separate tuning from final validation.
+4. Pair comparisons by input and random events.
+5. Balance move order and opponent weights.
+6. Compute averages and the official score.
+7. Interpret uncertainty and confidence intervals.
+8. Handle multiple candidates and interim checks.
+9. Account for large losses, failures, and run time.
+10. Isolate the causes of improvements and check for information leakage.
+11. Evaluate self-play and best responses.
+12. Report the results.
 
-## 1. 무엇에 대한 결론인지 정하라
+## 1. Define the scope of the conclusion
 
-- **이 입력 목록에서의 성적**을 묻는다면 목록 전체를 평가하고 그대로 합쳐라. 고정된 결정적 프로그램의 전체 결과에 난수 오차가 있는 척하지 마라.
-- **앞으로 나올 입력에서의 평균**을 말하려면 어떤 분포에서 새 입력이 나오는지 정하라. 크기, 밀도, 경우의 종류를 그 분포에 맞춰 뽑아라.
-- **학습 방법 자체의 성능**을 말하려면 학습부터 독립적인 여러 실행을 고려하라. 같은 모델로 1만 판을 두어도 학습 실행은 하나다.
-- **최악의 경우와 최적성**을 말하려면 [증명 절차](proof.md)의 상하한 또는 모든 경우에 대한 논증을 사용하라. 통계 구간은 시험하지 않은 적대적 입력을 모두 포함하는 경계가 아니다.
+- For **performance on a specified list of inputs**, evaluate the entire list and aggregate the results directly. A fixed deterministic program evaluated on the whole list has no random error on that list.
+- For **mean performance on future inputs**, specify the distribution that will generate new inputs. Sample sizes, densities, and instance types according to that distribution.
+- For **performance of the learning method itself**, consider multiple runs with independent training. Playing 10,000 games with the same model still represents one training run.
+- For **worst-case performance or optimality**, use bounds or arguments covering all cases from [Proof methods](proof.md). A statistical interval does not give a bound over all untested adversarial inputs.
 
-독립 표본의 단위를 먼저 적어라. 같은 원본 지도를 회전한 네 입력, 같은 시작 상태의 선후공 두 판, 같은 학습 실행에서 나온 여러 체크포인트는 관계가 있다. 그 관계를 끊고 한 줄씩 독립 표본으로 세면 정보량을 부풀린다.
+Identify the independent sampling unit first. Four rotations of the same map, both move orders from the same starting position, and checkpoints from the same training run are related. Counting each row as an independent sample overstates how much information the data contains.
 
-## 2. 실험표와 예산을 만들어라
+## 2. Set up an experiment log and budget
 
-| 기록할 항목 | 구체적으로 적을 내용 |
+| What to record | Details |
 |---|---|
-| 무엇을 바꿨는가 | 기준 버전, 후보 버전, 변경 한 가지, 코드나 설정의 식별값 |
-| 어떤 입력인가 | 원본 ID, 생성기 버전, 크기·분류, 환경 시드, 봇 시드 |
-| 누구와 겨뤘는가 | 상대 버전, 선후공, 규칙과 보상, 상대별 가중치 |
-| 어떤 자원을 썼는가 | CPU·GPU, 스레드, 메모리, 컴파일 옵션, 시간 한도 |
-| 어떤 결과인가 | 원래 비용, 공식 점수, 합법 여부, 종료 코드, 실제 시간 |
-| 언제 평가했는가 | 튜닝·선택·최종 중 역할, 실행 순서, 반복 번호 |
+| Change | Baseline version, candidate version, one change, and identifiers for code or settings |
+| Input | Source ID, generator version, size and category, environment seed, and bot seed |
+| Opponent | Opponent version, move order, rules and rewards, and weight for each opponent |
+| Resources | CPU and GPU, threads, memory, compiler options, and time limit |
+| Outcome | Raw cost, official score, legality, exit code, and observed time |
+| Evaluation timing | Tuning, selection, or final evaluation, plus run order and repetition number |
 
-1. 실험 전에 공식 집계식, 최소한 의미 있는 개선량, 전체 예산을 정하라. 0.01점 차이가 추가 복잡성과 시간 비용을 감수할 만한지 판단하라.
-2. 작은 예비 실험으로 한 번의 비용과 편차를 재라. 그 결과로 입력 수와 반복 수를 정하라. 아주 적은 실행으로 차이가 분명하지 않으면 결론도 그만큼 약하게 써라.
-3. 기준과 후보가 같은 총 예산을 쓰는지 확인하라. 전처리, 신경망 추론, 해 여러 개 중 선택하는 시간까지 포함하라.
-4. 실행 순서를 번갈아 바꾸거나 무작위화해라. CPU 부하, 캐시, GPU 예열, 다른 작업의 영향을 한 버전에 몰아주지 마라.
-5. 실험 중 심판이나 입력 생성기가 바뀌면 영향을 받는 결과를 같은 조건으로 다시 맞춰라. 버전을 모르는 숫자들을 한 평균에 섞지 마라.
+1. Before running the experiment, specify the official aggregation formula, the smallest improvement worth caring about, and the total budget. Decide whether a 0.01-point difference warrants the added complexity and time.
+2. Run a small pilot to estimate cost and variability per run. Use it to set the number of inputs and repetitions. If very few runs give an unclear difference, qualify the conclusion accordingly.
+3. Check that the baseline and candidate consume the same total budget. Include preprocessing, neural network inference, and time spent choosing among candidate solutions.
+4. Alternate or randomize the run order. Spread the effects of CPU load, caching, GPU warm-up, and other workloads across versions.
+5. If the referee or input generator changes during the experiment, recompute the affected results under consistent conditions. Keep results with unknown versions out of the aggregate.
 
-## 3. 튜닝과 마지막 검증을 나눠라
+## 3. Separate tuning from final validation
 
-1. 튜닝용 입력에서 오류를 고치고 파라미터를 바꿔라. 후보 선택용 입력에서 여러 후보 중 하나를 고르라.
-2. 마지막 검증용 입력은 후보를 고른 뒤 평가하라. 입력을 조금 변형한 형제들은 같은 역할의 묶음에 넣어라.
-3. 마지막 결과를 보고 다시 고쳤다면 그 자료는 후보 선택에 사용된 것이다. 새 독립 자료를 확보하거나 재사용 사실과 한계를 밝혀라.
-4. 자료가 적으면 교차검증이나 여러 분할을 사용할 수 있다. 파라미터 선택과 최종 성능 추정을 같은 검증 칸에서 반복하지 마라. 엄격한 추정이 필요하면 바깥 분할은 최종 평가에만 써라.
-5. 참가 규칙이 공개 점수만 제공하면 그 제약 안에서 실험하라. 제출 횟수와 공개 점수를 보고 고른 사실을 기록하고 실제 비공개 성능으로 단정하지 마라.
+1. Use tuning inputs to fix errors and change parameters. Use selection inputs to choose among candidates.
+2. Evaluate final validation inputs after choosing the candidate. Group small variations of the same source input in one split.
+3. If you make further changes after seeing the final results, that data has served as selection data. Obtain fresh independent data or disclose the reuse and its limitations.
+4. With limited data, consider cross-validation or multiple splits. Use different folds for parameter selection and final performance estimation. For a strict estimate, reserve the outer split for final evaluation.
+5. If contest rules expose only a public score, run experiments within that constraint. Record the number of submissions and the role of the public score in selecting the result. Report private performance only when it has actually been measured.
 
-단순히 시드 번호를 다른 구간으로 나눴다는 사실만으로 대표성이 생기지는 않는다. 생성기가 번호마다 특정 유형을 만든다면 종류별 분포를 맞춰라. 새로운 유형에 일반화한다고 주장하려면 그 유형도 별도로 시험하라.
+Splitting seed numbers into disjoint ranges does not ensure representative inputs. If the generator produces particular types at specific seeds, match the distribution across those types. Test any new type separately before claiming generalization to it.
 
-## 4. 같은 입력과 난수로 짝지어 비교하라
+## 4. Pair comparisons by input and random events
 
-최대화에서는 `D = 후보 점수 - 기준 점수`, 최소화에서는 `D = 기준 비용 - 후보 비용`으로 두어라. D가 양수면 개선이다. 먼저 입력별 D를 만들고 그 뒤 평균하라. 평균 두 개가 큰 비슷한 수이면 각각 반올림한 뒤 빼서 작은 차이를 잃지 마라.
+For maximization use `D = candidate score - baseline score`, and for minimization use `D = baseline cost - candidate cost`. Positive D means improvement. Compute D for each input and then average. Subtract before rounding two large, similar means so the small difference is preserved.
 
-**같은 난수(CRN)**를 쓸 때는 다음을 지켜라.
+When using **common random numbers (CRN)**, follow these checks.
 
-- 환경의 생성 시드와 봇 내부 시드를 분리하라. 후보가 난수를 한 번 더 사용했다고 다음 주사위까지 달라지지 않게 하라.
-- 가능한 경우 턴, 사건 종류, 개체 ID 등 같은 의미의 사건에 같은 난수를 배정하라. 각 프로그램만 따로 보았을 때 원래 게임의 확률분포가 유지돼야 한다.
-- 서로 다른 행동 때문에 다른 사건이 생기면 억지로 같은 결과를 강요하지 마라. 단순히 시작 시드를 같게 한 것과 실제로 사건을 짝지은 것은 다를 수 있다.
-- 새 독립 반복끼리는 다른 난수 묶음을 써라. 입력 하나의 내부 반복과 서로 다른 입력을 구분해 저장하라.
+- Separate the environment seed from the bot's internal seed. An extra random draw by the candidate should leave the next environment die roll unchanged.
+- When possible, assign the same random number to events with the same meaning, keyed by turn, event type, or entity ID. Each program, viewed individually, must still follow the original game's probability distribution.
+- Different decisions can produce different events. Couple only events that correspond. Starting from the same seed does not guarantee event-by-event pairing.
+- Use fresh random streams for independent repetitions. Record within-input repetitions separately from distinct inputs.
 
-`Var(후보−기준) = Var(후보)+Var(기준)−2Cov(후보,기준)`이다. 따라서 양의 공분산이 생길 때 차이의 분산이 줄어든다. 같은 시드가 항상 유리한 것은 아니므로 예비 실험에서 차이의 편차도 확인하라. [CRN의 조건을 다룬 원문](https://business.columbia.edu/sites/default/files-efs/pubfiles/4261/glasserman_yao_guidelines.pdf)을 참고하라.
+`Var(candidate−baseline) = Var(candidate)+Var(baseline)−2Cov(candidate,baseline)`. Positive covariance therefore reduces the variance of the difference. Check the variability of paired differences in the pilot, since sharing seeds can also be unhelpful. See the [original paper on conditions for common random numbers](https://business.columbia.edu/sites/default/files-efs/pubfiles/4261/glasserman_yao_guidelines.pdf).
 
-## 5. 선후공과 상대 가중치를 맞춰라
+## 5. Balance move order and opponent weights
 
-1. 기준과 후보 각각을 같은 상대, 같은 시작 상태에서 선후공을 바꾸어 겨뤄라. 양쪽이 합법적으로 대칭인 게임인지 먼저 확인하라.
-2. 선후공 두 판은 한 묶음으로 저장하라. 새 버전끼리만 자기대전한 결과로 이전 버전보다 좋아졌다고 판단하지 마라.
-3. 단순 봇, 이전 버전, 강한 봇, 다른 스타일의 봇을 포함하라. 최종 비교 중에는 상대 버전을 고정하라.
-4. 상대별 차이와 출현 비중을 적어라. 약한 상대를 많이 붙여 전체 승률을 부풀리지 마라.
+1. Play both the baseline and candidate against the same opponent from the same starting state, swapping first and second players. First check that swapping players respects the rules.
+2. Store the two move orders as one group. To measure improvement over the old version, include that version in the comparison as well as any self-play among new agents.
+3. Include a simple bot, a previous version, a strong bot, and bots with different styles. Freeze the opponent versions during final comparison.
+4. Record per-opponent differences and expected frequencies. Use the relevant population weights to avoid inflating the overall win rate by oversampling weaker opponents.
 
-| 상대 | 후보의 승점 개선 | 실제 상대 비중 |
+| Opponent | Candidate's improvement in match points | Actual opponent share |
 |---|---:|---:|
-| A | +15%p | 20% |
-| B | −5%p | 80% |
+| A | +15 pp | 20% |
+| B | −5 pp | 80% |
 
-이 표를 똑같이 평균하면 +5%p지만 실제 비중을 적용하면 `0.2×15+0.8×(−5) = −1%p`다. 상대를 더 많이 평가한 횟수와 실제 만날 확률을 혼동하지 마라. 가중치가 미정이면 여러 가능한 가중치에서 결과가 바뀌는지 보여라.
+The unweighted average is +5 percentage points. With the actual shares, `0.2×15+0.8×(−5) = −1 pp`. Distinguish the number of matches used to evaluate an opponent from the probability of facing that opponent. If the weights are unknown, show whether the conclusion changes across plausible weights.
 
-[arena.py](../scripts/arena.py)의 `compare`는 큰 점수가 좋은 두 플레이어 게임에서 고정된 상대 목록을 **동일 가중치**로 합친다. 각 시드에서 상대별 선후공 점수를 먼저 평균한다. 상대 3종과 시드 200개면 기준·후보까지 포함해 2,400판이다. 심판은 매 판 봇을 초기화하고 시간 초과·불법수를 공식 규칙대로 처리해야 한다.
+The `compare` routine in [arena.py](../scripts/arena.py) aggregates a fixed list of opponents with **equal weights** in two-player games where higher scores are better. For each seed it first averages the two move orders per opponent. With 3 opponents and 200 seeds, comparing baseline and candidate takes 2,400 games. The referee must reset the bots each game and handle timeouts and illegal moves according to the official rules.
 
-- `baseline`, `candidate`, `delta`, `rows`를 읽고 상대별 차이는 `by_opponent`로 확인하라. `worst_seed`는 개선량이 가장 작은 시드이며 음수인 경우에 악화다.
-- 이 도구의 분수 연산은 합계에서 작은 차이가 사라지는 것을 줄인다. `ci95`가 분수로 출력돼도 부트스트랩의 통계적 근사 성격은 남는다.
-- 상대 가중치, 최소 비용, 비선형 점수 합성으로 바꾸면 집계와 구간을 함께 다시 계산하라. 소수로 출력할 때만 원하는 자릿수로 반올림하라.
+- Read `baseline`, `candidate`, `delta`, and `rows`, and check differences by opponent with `by_opponent`. The `worst_seed` is the seed with the smallest improvement. A negative value denotes a regression.
+- Fraction arithmetic in the tool helps retain small differences when aggregating. A fractional `ci95` still represents a statistical approximation from a bootstrap.
+- If you change the opponent weights, switch to minimizing cost, or use a nonlinear aggregate score, recompute the aggregate and interval together. Round to the requested precision only when formatting decimal output.
 
-## 6. 평균과 공식 점수를 계산하라
+## 6. Compute averages and the official score
 
-공식 집계식을 먼저 계산하고 평균, 중앙값, 하위 성능을 보조로 보여라. 이 값들은 서로 다른 질문에 답한다.
+Compute the official aggregation formula first. Report the mean, median, and lower-tail performance as supplementary measures, since they answer different questions.
 
-**입력 6개 예제**에서 기준 비용은 `[35,30,40,33,27,29]`, 후보 비용은 `[21,20,35,39,26,20]`이다. 입력별 절감은 `[14,10,5,−6,1,9]`, 합계는 194에서 161, 평균 절감은 5.5다. 총비용 대비 절감률은 약 17.01%다. 4번에서는 기존 비용 33이 후보 비용 39보다 작으므로 둘 다 합법이라면 후보는 그 입력에서 최적이 아니다.
+**In a six-input example,** the baseline costs are `[35,30,40,33,27,29]` and the candidate costs are `[21,20,35,39,26,20]`. The savings per input are `[14,10,5,−6,1,9]`, total cost falls from 194 to 161, and mean savings are 5.5. The reduction in total cost is about 17.01%. For input 4, the baseline cost 33 is below the candidate cost 39. If both are feasible, the baseline is a witness that the candidate falls short of optimality on that input.
 
-**비율을 합치는 방식도 확인하라.** 기준이 `[100,10]`, 후보가 `[50,9]`이면 총비용의 절감률은 46.36%다. 각 입력의 절감률을 똑같이 평균하면 30%다. 분모가 다르므로 같은 숫자가 나올 필요가 없다. 공식 점수가 입력별 최적값과의 비율이면 그 식을 그대로 구현하라.
+**Check how ratios are combined.** For baseline costs `[100,10]` and candidate costs `[50,9]`, the savings as a fraction of total cost are 46.36%. Averaging the per-input savings rates with equal weights gives 30%. The two calculations use different denominators. If the official score is based on a ratio to the optimum for each input, implement that exact formula.
 
-최적값을 모르면 현재 최고 기록을 분모로 쓸 수 있으나 그 사실을 밝혀라. 비용 0이 있는 입력, 음수 보상, 실패에 주는 벌점에서 비율이 정의되는지 확인하라. 상대평가에서 분모가 다른 참가자의 점수에 따라 달라지면 고정 분모 실험의 한계도 적어라.
+If the optimum is unknown, you can use the best known result as the denominator and disclose that choice. Check whether the ratio is defined for zero-cost inputs, negative rewards, and penalties for failures. If a relative score uses a denominator that depends on other contestants' scores, explain what the fixed-denominator experiment can measure.
 
-## 7. 신뢰구간을 올바르게 읽어라
+## 7. Interpret confidence intervals correctly
 
-**입력별 차이를 부트스트랩**하려면 다음과 같이 하라.
+**To bootstrap paired differences by input,** proceed as follows.
 
-1. 독립적으로 뽑힌 입력 묶음을 n개 준비하라. 같은 입력의 기준·후보 결과와 관련 반복은 묶어 둬라.
-2. n개의 묶음을 복원 추출하라. 한 묶음이 여러 번 나오거나 빠질 수 있다.
-3. 뽑힌 자료에 원래와 같은 집계식을 적용하라. 같은 입력의 양쪽 결과를 서로 다른 위치에서 뽑지 마라.
-4. 반복해서 얻은 개선량 분포에서 구간을 계산하라. 공식 점수가 비율이면 매번 분자·분모를 다시 합쳐 비율을 구하라.
-5. 표본 수, 추출 단위, 반복 수, 방법을 기록하라. 표본이 아주 적거나 결과가 모두 같으면 구간이 과하게 좁거나 계산 불가능할 수 있다.
+1. Prepare n independently sampled groups of inputs. Keep the baseline results, candidate results, and related repetitions together for each input.
+2. Draw n groups with replacement. Some groups can occur more than once and others can be omitted.
+3. Apply the original aggregation formula to the resampled data, keeping both results for a given input paired in each draw.
+4. Repeat and compute the interval from the resulting distribution of improvements. If the official score is a ratio, aggregate the numerator and denominator again before dividing on each draw.
+5. Record the sample size, resampling unit, number of resamples, and method. With very few observations or identical outcomes, intervals can be too narrow or undefined.
 
-[이 스킬의 대전 도구](../scripts/arena.py)는 고정 상대 목록에서 독립 시드 묶음을 뽑는 percentile 방식이다. [SciPy bootstrap](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)의 `paired`와 BCa 등 다른 방법을 사용할 때도 표본 구조를 유지하라. 부트스트랩 반복을 늘려도 원래 입력의 부족이나 편향을 해결하지 못한다.
+[The skill's match comparison tool](../scripts/arena.py) uses a percentile bootstrap over independently seeded groups with a fixed list of opponents. Preserve the sampling structure for other methods as well, such as `paired` resampling and BCa intervals in [SciPy bootstrap](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html). Increasing the number of resamples still leaves limitations from scarce or biased source inputs.
 
-서로 다른 학습 실행의 편차가 중요하면 학습 실행을 먼저 뽑고 그 안의 평가 입력을 다루어라. 정해진 게임 종목 각각의 평균을 같은 가중치로 합칠 때는 종목 구조를 유지하라. 새로운 종목까지 일반화하는 주장에는 종목 선택의 불확실성도 필요하다. [학습 알고리즘 평가 연구](https://proceedings.neurips.cc/paper_files/paper/2021/file/f514cec81cb148559cf475e7426eed5e-Paper.pdf)를 참고하라.
+If variation between training runs matters, resample training runs first and then handle evaluation inputs within each run. When averaging fixed game titles with equal weights, preserve the grouping by title. Generalizing to new titles requires accounting for variation in which titles are selected. See the [study on evaluating learning algorithms](https://proceedings.neurips.cc/paper_files/paper/2021/file/f514cec81cb148559cf475e7426eed5e-Paper.pdf).
 
-**승패만 있고 경기가 독립**이면 이항 비율의 Wilson 구간을 쓸 수 있다. 승률 p̂, 경기 수 n, 95% 구간의 z≈1.96에 대해 `d=1+z²/n`, 중심은 `(p̂+z²/(2n))/d`, 반폭은 `z√(p̂(1−p̂)/n+z²/(4n²))/d`다. 독립 경기 100판 중 60승이면 약 50.20%~69.06%다. [NIST 설명](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm)에서 가정을 확인하라.
+**If the results are binary win/loss outcomes and the matches are independent,** consider a Wilson interval for the binomial proportion. For observed win rate p̂, match count n, and z≈1.96 for a 95% interval, use `d=1+z²/n`, center `(p̂+z²/(2n))/d`, and half-width `z√(p̂(1−p̂)/n+z²/(4n²))/d`. With 60 wins out of 100 independent matches, the interval is about 50.20% to 69.06%. Check the assumptions in the [NIST reference](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm).
 
-무승부를 0.5점으로 계산하는 승점은 이항 성공 횟수가 아니다. 승리·무승부·패배 수를 각각 적고 경기 묶음의 승점을 부트스트랩하라. 무승부를 빼면 “승부가 난 경기에서의 승률”로 질문이 바뀐다. 선후공을 바꾼 짝이나 같은 시작 상태를 공유하면 독립 경기 공식도 그대로 적용하지 마라.
+A point score with 0.5 for a draw requires a different treatment from a binomial success count. Record wins, draws, and losses separately and bootstrap the point totals by match group. Excluding draws changes the quantity to the win rate among decisive games. For paired move orders and matches that share starting states, account for that dependence before using an interval that assumes independence.
 
-## 8. 많은 후보와 중간 확인을 다뤄라
+## 8. Handle multiple candidates and interim checks
 
-- 후보 20개를 각각 5% 유의수준으로 시험하고 운 좋은 하나만 고르면 잘못된 개선 결론이 늘어난다. 모두 차이가 없고 검정이 독립인 예에서는 적어도 한 번 잘못 기각할 확률이 `1−0.95²⁰ ≈ 64.15%`다. 실제 후보들은 관련될 수 있으므로 이 수치를 일반적인 정확 확률로 쓰지 마라.
-- 여러 후보는 튜닝과 선택에서 비교한 뒤 확정한 하나를 새 자료에서 평가하라. 같은 자료로 동시 주장을 해야 하면 Bonferroni나 Holm 등 다중 비교 보정을 검토하라. 효과 크기와 실제 비용도 함께 보라.
-- 결과가 마음에 들 때까지 경기를 추가하고 매번 보통의 95% 구간을 확인하면 마지막 결론의 보장도 바뀐다. 먼저 평가 수를 정하거나 시간 전체에 유효한 confidence sequence처럼 중간 확인을 허용하는 방법을 사용하라. [관련 원논문](https://arxiv.org/abs/1810.08240)의 조건을 확인하라.
-- 예산을 임의로 줄이거나 중간 결과를 보는 것은 가능하다. 다만 고정된 표본 수용 구간을 선택적 중단 후에도 같은 보장으로 표현하지 마라.
-- 개선 구간이 0을 걸치면 “차이를 구별할 자료가 부족하다”고 해석하라. 두 방법이 같다는 증명이 아니다. 실용적으로 의미 있는 차이가 δ라면 그 기준을 먼저 정하고 구간과 비교하라.
+- Testing 20 candidates separately at 5% significance and selecting the luckiest increases the risk of a false claim of improvement. If all differences are zero and the tests are independent, the chance of at least one false rejection is `1−0.95²⁰ ≈ 64.15%`. Real candidates can be related, so this numerical example only applies under the stated assumptions.
+- Use tuning and selection data to compare candidates, then evaluate the chosen one on fresh data. If simultaneous claims on the same data are needed, consider a multiple-comparison correction such as Bonferroni or Holm. Consider effect sizes and actual costs as well.
+- Adding games until the result looks favorable and checking an ordinary 95% interval each time changes the guarantees of the final conclusion. Fix the evaluation count in advance or use a method that allows interim checks, such as a time-uniform confidence sequence. Check the assumptions in the [original confidence sequence paper](https://arxiv.org/abs/1810.08240).
+- You can change the budget or inspect interim results. After selective stopping, report interval guarantees consistent with that stopping rule. A fixed-sample interval need not retain its original coverage.
+- If the interval for improvement includes zero, report that the data cannot distinguish the difference at the stated precision. Equality requires different evidence. If δ is the smallest practically important difference, define it in advance and compare the interval with that threshold.
 
-통계 검정을 자동으로 붙이지 마라. 짝지은 t 검정은 차이의 분포와 표본 수를 점검하고, 순열이나 부호 뒤집기 검정은 교환 가능성·대칭성 등 사용하는 검정의 조건을 확인하라. p값 하나로 왜 좋아졌는지 설명할 수는 없다.
+Use a statistical test only when its assumptions fit. For a paired t-test, check the distribution of the differences and the sample size. For a permutation or sign-flip test, check conditions such as exchangeability or symmetry as applicable. A p-value alone does not explain the mechanism behind an improvement.
 
-## 9. 큰 손실과 실행 실패를 남겨라
+## 9. Account for large losses and run failures
 
-1. 시간 초과, 메모리 초과, 불법 출력은 공식 규칙의 점수로 포함하고 횟수도 따로 보고하라. 성공한 실행만 남겨 평균 내면 실패가 잦은 후보가 좋아 보인다.
-2. 소수의 입력이 엄청난 비용을 만드는지 보라. 평균과 함께 중앙값, 상위 비용 분위수, 최악 입력과 그 유형을 기록하라.
-3. 중앙값·절사평균이 안정적이어도 공식 목표가 평균이면 공식 평균을 유지하라. 극단값이 정상적인 입력인지 기록 오류인지 조사한 뒤 처리하라.
-4. 제한 시간에 멈춘 실행의 완료 시간은 관측되지 않았다. 제한값을 진짜 완료 시간처럼 써서 평균 속도를 주장하지 마라. 해결률, 시간 제한, 성공 사례의 시간 등을 각각 밝혀라.
-5. 난수에 따라 드물게 무너지는 전략이면 같은 입력에서 여러 독립 내부 시드를 돌려 실패율과 손실 규모를 조사하라. 입력 수를 늘리는 실험과 목적이 다르다.
-6. 어려운 입력을 더 많이 생성해 약점을 찾을 수 있다. 그 표본의 평균으로 실제 분포의 평균을 주장하려면 알려진 추출 확률에 맞는 가중치와 분산 계산이 필요하다.
+1. Include timeouts, out-of-memory errors, and illegal outputs at their official scores and report their counts separately. Averaging only successful runs can favor a candidate that fails frequently.
+2. Check whether a few inputs produce extremely high costs. In addition to the mean, report the median, upper cost quantiles, the worst input, and its type.
+3. If the official objective uses the mean, keep the official mean even when the median or trimmed mean is more stable. Determine whether extreme values are valid inputs or recording errors before deciding how to handle them.
+4. A run stopped at a time limit has an unobserved completion time. Report the solve rate, cutoff, and run times for the successful cases separately. Treat a cutoff as a censored observation when estimating completion time.
+5. If a strategy occasionally collapses because of random choices, run several independent internal seeds on the same input to estimate the failure rate and severity of losses. This experiment serves a different purpose from increasing the number of distinct inputs.
+6. Generate additional hard cases to expose weaknesses. Estimating the real distribution's mean from that sample requires weights based on known sampling probabilities and a corresponding variance calculation.
 
-실행 시간의 평균만 줄었다면 최악의 입력이 제한을 넘는지 확인하라. 시간 측정은 같은 환경에서 충분히 길게 하고 시작 비용과 예열을 구별하라. 작은 반복의 한 번 차이를 큰 성능 개선으로 해석하지 마라.
+If average run time decreases, check whether the worst cases still exceed the time limit. Measure timing on the same environment for long enough to separate startup and warm-up costs. A one-off difference in a small run does not establish a large speedup.
 
-## 10. 무엇이 효과를 냈는지 분리하라
+## 10. Isolate what caused the improvement
 
-**제거 실험(ablation)**으로 평가식, 이웃, 캐시, 탐색 폭, 학습 정책을 하나씩 빼 보라. 전체 후보보다 약해져도 그 구성 요소만으로 항상 유리하다는 뜻은 아니다. 다른 구성과의 상호작용이 의심되면 둘을 함께 바꾸는 네 조합을 같은 예산에서 비교하라.
+Use an **ablation** to remove the evaluation function, neighborhood, cache, search width, or learned policy one at a time. An ablation that weakens the full candidate establishes the component's contribution in that setting. If two components may interact, compare all four combinations of turning them on and off with the same budget.
 
-- 계산량이 늘어 좋아진 것인지, 같은 계산량의 선택이 좋아진 것인지 구별하라. 전체 시간 기준 결과가 실제 대회에 중요하고, 같은 확장 수 기준 결과는 원인 분석에 도움을 준다.
-- 상태 표현, 행동 생성, 보상 계산, 전이 결과를 작은 기준 구현과 대조하라. 더 빨라진 시뮬레이터가 규칙을 바꾸지는 않았는지 확인하라.
-- 모든 플레이어가 같은 관측을 받는지 가정하지 마라. 자신의 과거 행동과 관측 이력을 고정하고, 그 이력과 양립하는 상대의 비공개 카드만 바꿔도 내 행동 분포가 달라지는지 검사하라. 심판용 전체 상태가 전략에 전달되는 경로를 추적하라.
-- 비공개 시드, 미래 사건, 테스트 정답, 상대 코드 내부값을 후보가 읽을 수 있는지 확인하라. 자기 행동이나 과거 공개 정보에서 합법적으로 추론한 것은 사용 가능하다.
-- 생성 모델이 쓰는 평가 코드와 공식 채점기를 독립적으로 검산하라. 후보가 점수 파일을 직접 써서 높은 숫자만 남기는 구조는 실제 해의 품질을 확인하지 못한다.
+- Check whether the gain comes from doing more computation or making better choices with the same amount. Results under a fixed time budget matter in the contest, and results under a fixed expansion budget help isolate the reason.
+- Compare the state representation, move generator, reward calculation, and transitions against a small reference implementation. Verify that a faster simulator preserves the game rules.
+- Check each player's actual observations. Fix a player's own action and observation history and vary only compatible private opponent cards. Check whether this changes the player's action distribution, and trace any path that passes the referee's full state to the policy.
+- Check whether the candidate can read private seeds, future events, test answers, or internal values from the opponent's code. It may use information legitimately inferred from its actions and the public history.
+- Independently verify the scoring code used by a generative model and the official judge. A high number in a score file written directly by the candidate leaves the quality of its solution unverified.
 
-## 11. 자기대전 승률과 최적 대응을 구별하라
+## 11. Distinguish self-play win rate from best-response performance
 
-A가 B를, B가 C를, C가 A를 잘 이길 수 있다. 이전 버전 하나에 대한 승리나 하나의 Elo 숫자가 모든 상대에 대한 개선을 뜻하지 않는다. 상대별 보상 행렬을 남기고 어떤 조합에서 약한지 확인하라. Elo를 쓰면 그 모형이 설명하지 못한 상대별 차이도 함께 보라.
+A can beat B, B can beat C, and C can beat A. A win against one previous version or one Elo number provides limited evidence about the full opponent population. Keep the matchup payoff matrix and inspect the weak pairings. If you use Elo, examine per-opponent differences the model leaves unexplained.
 
-1. 전략 목록을 고정하고 가능한 대진을 고르게 평가하라. 같은 이름의 전략이 실험 중 계속 학습하면 결과가 다른 정책들을 섞게 된다.
-2. 특정 상대 분포를 이기려면 그 가중 평균을 최적화하라. 상대가 바뀔 수 있다면 다른 분포와 약점 공격자도 별도로 평가하라.
-3. 전략 목록의 혼합균형을 구해도 목록 밖의 대응은 빠져 있다. 원래 게임에서 그 혼합을 공격하는 정책을 찾고 다시 추가하는 절차를 검토하라.
-4. 공격 정책을 근사적으로 학습해 높은 이득을 찾으면 약점의 증거다. 이득을 못 찾았다는 이유로 더 좋은 공격이 없다고 결론 내리지 마라.
-5. 최적 대응 계산에 상한과 하한이 함께 있으면 허용하는 이탈 이득의 범위를 계산하라. 불완전정보에서 공격자에게 추가 정보를 주면 원래 허용된 대응 범위를 벗어난다. 그 완화된 문제의 값을 경계로 쓸 수 있는지는 방향까지 따로 증명하라.
+1. Freeze the strategy list and evaluate possible matchups evenly. A strategy that keeps learning under the same name mixes multiple policies in the results.
+2. To beat a specified opponent distribution, optimize its weighted average. If opponents can change, also evaluate against different distributions and strategies that target weaknesses.
+3. A mixed equilibrium over a strategy list covers only responses in that list. Consider searching the original game for a policy that exploits the mixture and adding it to the list.
+4. A profitable response from approximate training establishes a weakness. If the search finds no gain, stronger responses remain possible.
+5. If you have lower and upper bounds on a best response, compute the range of possible deviation gains. Giving an imperfect-information opponent extra observations expands its permitted responses. Before using the value of the relaxed problem as a bound, prove that the bound holds in the required direction.
 
-정확히 계산한 보상을 기준으로, 발견한 상대 τ₀에 대한 내 보상은 모든 상대 중 최소 보상보다 크거나 같다. 즉 τ₀의 공격을 버텼다는 사실로 최악 보상의 하한이 생기지 않는다. 최악 보장을 얻으려면 모든 허용 상대를 덮는 증명이나 올바른 솔버 경계가 필요하다.
+With payoffs evaluated exactly, your payoff against a discovered opponent τ₀ is at least the minimum payoff over all opponents. Surviving that response does not certify a lower bound on worst-case payoff. A worst-case guarantee requires a proof covering all permitted opponents or valid solver bounds.
 
-## 12. 결과를 읽는 사람이 다시 계산할 수 있게 보고하라
+## 12. Report enough for readers to recompute the result
 
-- 먼저 “어떤 대상에서 얼마나 좋아졌는가”를 적어라. 예를 들어 “독립 검증 입력 200개에서 총비용이 3% 줄고, 17개에서 악화됐으며 시간 초과는 없었다”처럼 써라.
-- 기준·후보 버전, 공식 점수식, 입력 분포, 독립 묶음 수, 내부 반복 수, 선후공, 상대 가중치와 실제 예산을 붙여라.
-- 통계 구간은 집계량과 추출 방법을 함께 적어라. 미리 정한 검증인지, 여러 후보 중 고른 결과인지, 중간에 멈췄는지도 밝혀라.
-- 가장 크게 악화된 입력과 재현 방법을 남겨라. 수학적 최적성, 입력별 최적값과의 간격, 경험적 성능을 각각 적어라.
-- 실제 컴파일·실행한 수치만 실측으로 표시하라. 실행하지 않은 수치와 동작은 예상 결과라고 밝혀라.
+- Start by stating what improved and by how much. For example, “Across 200 independent validation inputs, total cost fell by 3%, performance got worse on 17 inputs, and there were zero timeouts.”
+- Include the baseline and candidate versions, official score formula, input distribution, independent group count, internal repetition count, move orders, opponent weights, and actual budget.
+- Report statistical intervals with the statistic and sampling method. State whether the evaluation was prespecified, followed a candidate selection, or stopped early.
+- Record the largest regression and how to reproduce it. Report mathematical optimality, per-input gaps to optimality, and empirical performance separately.
+- Label figures as measured only when you actually compiled and ran the relevant code. Label unexecuted figures and behaviors as expected results.
 
-이 문서의 숫자 예제는 단위를 설명하기 위한 계산이다. 실제 개선을 주장할 때는 해당 문제의 원자료와 채점기를 사용하라.
+The numerical examples in this document illustrate how to interpret the quantities. To claim an actual improvement, use the problem's raw data and scoring system.

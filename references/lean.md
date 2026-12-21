@@ -1,57 +1,57 @@
-# Lean으로 최적성 증명을 완성하는 순서
+# Completing an optimality proof in Lean
 
-## 목차
+## Contents
 
-1. 무엇을 검사할지 정하기
-2. 문제를 타입과 명제로 옮기기
-3. 실행 가능한 최적성 예제
-4. 작은 목표부터 풀기
-5. 귀납법과 구현 연결
-6. 증명과 공리 확인
-7. 환경과 라이브러리 선택
-8. 실패했을 때와 결과 보고
+1. Choose what to check
+2. Translate the problem into types and propositions
+3. Run the optimality example
+4. Solve small goals first
+5. Connect induction to the implementation
+6. Check the proof and its axioms
+7. Choose the environment and libraries
+8. Diagnose failures and report results
 
-유한 게임에서 혼합 내시균형을 다룰 때는 [Lean 게임이론](lean-games.md)을 먼저 읽어라. 아래의 Std 단독 예제와 별도로 `GameTheory`를 가져오는 Lake 프로젝트가 있다.
+For mixed Nash equilibria in finite games, start with [game theory in Lean](lean-games.md). It includes a Lake project importing `GameTheory` alongside the standalone Std example below.
 
-## 1. 가장 중요한 명제 하나부터 고르라
+## 1. Start with the most important proposition
 
-먼저 [수학적 증명](proof.md)을 읽고 손으로 설명할 수 있는 이유를 써라. Lean에 번역할 문장을 다음 셋 중에서 골라라.
+Read the [mathematical proof guide](proof.md) and write down an argument you can explain by hand. Choose one of the following statements to formalize in Lean.
 
-| 먼저 확인할 것 | 정리의 모양 | 함께 확인할 것 |
+| What to check first | Form of the theorem | Additional checks |
 |---|---|---|
-| 입력 하나의 최적값 | 이 후보는 합법이고 모든 합법해보다 좋거나 같다 | 전체 해 공간이 원문과 같은가 |
-| 임의의 입력에서 풀이가 맞음 | 모든 입력 I에 대해 solve I가 명세를 만족함 | 종료와 불가능 처리도 포함했는가 |
-| 복잡한 풀이의 한 핵심 단계 | 상태 압축, 점화식, 교환, 상한이 항상 성립함 | 다른 단계의 검증 범위는 어디까지인가 |
+| Optimal value for one input | This candidate is feasible and at least as good as every feasible solution | Does the full feasible space match the problem statement? |
+| Correctness on an arbitrary input | For every input I, solve I satisfies the specification | Does the specification cover termination and infeasibility? |
+| A key step in a complex solution | The state compression, recurrence, exchange, or upper bound always holds | Which other steps have been verified? |
 
-시간이 부족하면 오류 위험이 큰 보조정리를 먼저 증명하라. 한 정리를 확인한 경우에는 그 정리만 기계 검증했다고 보고하라.
-게임에서 상태와 전략을 정의하는 작업이 계산보다 길 수 있다. 이미 증명된 라이브러리가 맞는 규칙을 다루는지 확인하고 필요한 정리만 사용하라.
-Lean이 없는 상황에서는 수학적 논증을 계속 완성하라. 형식 파일을 만들었지만 실행하지 못했다면 결과를 예상 결과로 표시하라.
+If time is limited, prove the lemma most likely to contain an error. When you check one theorem, identify that theorem as the scope of the machine verification.
+Defining states and strategies can take longer than doing the calculations. Verify that the library formalizes the rules you need and use the relevant theorems.
+If Lean is unavailable, continue with the mathematical argument. If you write a formal file without running it, mark its output as expected.
 
-## 2. 원문의 말과 Lean의 정의를 연결하라
+## 2. Map the wording of the problem to Lean definitions
 
-1. “자연수 개수”는 Nat, 음수 가능한 정수는 Int처럼 타입부터 고르라. 분수·실수·확률은 해당 구조에 맞춰라.
-2. 합법해 조건은 Feasible 같은 Prop 함수로 정의하라. 실제 채점값은 Score 같은 함수로 정의하라.
-3. 상태에 차례, 남은 자원, 과거 관측 등 미래에 영향을 주는 정보를 넣어라. 같은 상태에서 다른 합법수가 생기면 정의를 고쳐라.
-4. 정리는 합법해 존재, 후보의 점수, 모든 다른 해의 경계로 나눠라. 최대화와 최소화의 부등호를 확인하라.
-5. 임의 입력을 증명할 때는 그 입력을 정리의 매개변수로 둬라. 사례의 상수로 고정하면 그 사례만 증명한다.
-6. 가정은 지문에서 확보한 것만 넣어라. “이 후보가 최적이라고 가정한다”를 추가하면 원하는 문제를 해결하지 못한다.
+1. Choose types first. Use `Nat` for natural-number counts and `Int` for integers that can be negative. Choose structures that fit fractions, real numbers, and probabilities.
+2. Define feasibility as a function into `Prop`, such as `Feasible`. Define the scoring function separately, for example as `Score`.
+3. Include the turn, remaining resources, past observations, and any other information affecting the future in the state. If two situations mapped to the same state allow different moves, revise the definition.
+4. Split the theorem into feasibility, the candidate's score, and a bound that applies to every other solution. Check the direction of the inequality for maximization or minimization.
+5. To prove a claim for arbitrary inputs, make the input a theorem parameter. Constants restrict the proof to a specific case.
+6. Use assumptions justified by the statement. Keep the candidate's optimality in the conclusion of the theorem.
 
-Nat의 n−k는 n<k이면 0이다. 돌을 k개 뺄 수 있는 조건 n≥k를 따로 넣어라. Int와 Nat를 바꿔서 음수나 오버플로 문제를 감추지 마라.
-확률 전략에서는 음이 아닌 확률, 합 1, 정보집합별로 같은 행동 분포를 유지하는 조건을 정의에 넣어라.
-관측할 수 없는 상태를 전략의 입력으로 주면 강한 전략을 증명해도 원래 게임에서 실행할 수 없다.
+In `Nat`, n−k is zero when n<k. When modeling removal of k stones, state the condition n≥k separately. Check how negative values and overflow are handled when choosing between `Int` and `Nat`.
+For randomized strategies, define nonnegative probabilities that sum to 1 and require the same action distribution throughout each information set.
+A strategy executable under the original rules takes only observable information as input.
 
-## 3. 내장 예제를 먼저 실행하라
+## 3. Run the bundled example
 
-[Optimality.lean](../scripts/Optimality.lean)은 Std만 가져오는 독립 파일이다. 스킬 폴더에서 다음을 실행할 수 있다.
+[Optimality.lean](../scripts/Optimality.lean) is a standalone file that imports only Std. Run this command from the skill directory.
 
 ```bash
 lean scripts/Optimality.lean
 ```
 
-기존 Lake 프로젝트 안에서는 프로젝트의 lean-toolchain을 유지하고 `lake env lean 파일경로`로 실행하라. 경로에 공백이 있으면 인자를 따옴표로 묶어라.
-이 파일의 두 정리는 **Lean 4.37.1에서 실제 컴파일을 확인했다.** 다른 버전에서 사용한다면 자신의 실행 진단도 확인하라.
+Inside an existing Lake project, use its `lean-toolchain` and run `lake env lean path/to/file.lean`. Quote the path if it contains spaces.
+Both theorems in this file were compiled successfully with **Lean 4.37.1**. If you use a different version, check the diagnostics from your run.
 
-### 후보와 전역 상한을 한 정리에 담기
+### Put the candidate and global upper bound in one theorem
 
 ```lean
 import Std
@@ -75,106 +75,106 @@ theorem packingOptimal :
 #print axioms packingOptimal
 ```
 
-내장 파일은 이름 충돌을 피하려고 OptSkill 이름공간을 사용한다. 위 예제의 논리와 증명은 같다.
-첫 constructor가 후보의 합법성을 분리한다. 둘째가 점수 10과 모든 해의 상한을 나눈다. intro는 임의의 x,y와 합법성 가정을 꺼낸다. omega는 펼쳐진 자연수 선형 부등식으로 상한을 증명한다.
-여기에는 x,y≤100 같은 실험용 제한이 없다. 정의를 만족하는 모든 자연수 쌍이 정리의 범위다.
+The bundled file uses the `OptSkill` namespace to avoid naming collisions. The statement and proof follow the same pattern.
+The first `constructor` makes feasibility a separate goal. The second separates the score of 10 from the upper bound on every solution. The `intro` tactic introduces arbitrary x and y and their feasibility assumption. The `omega` tactic proves the bound from the unfolded linear inequalities over natural numbers.
+The theorem covers every pair of natural numbers that satisfies the definition, including values beyond any finite test range such as x,y≤100.
 
-### 상한 증서를 재사용하기
+### Reuse an upper-bound certificate
 
-같은 파일의 optimalFromBound는 다음 형식의 세 재료를 결합한다.
+The `optimalFromBound` theorem in the same file combines three proofs.
 
-- feasible은 후보가 합법이라는 증명이다.
-- attained는 후보 점수가 bound와 같다는 증명이다.
-- upper는 모든 합법해의 점수가 bound 이하라는 증명이다.
+- `feasible` proves that the candidate is feasible.
+- `attained` proves that the candidate's score equals `bound`.
+- `upper` proves that every feasible solution scores at most `bound`.
 
-세 가지를 받아 후보가 최적이라는 결론을 낸다. 이 일반 정리를 컴파일한 것만으로 새 문제의 upper가 증명되지는 않는다. 새 문제마다 세 재료를 실제로 증명해서 적용하라.
-검증 당시 packingOptimal은 propext, Classical.choice, Quot.sound에 의존했고 optimalFromBound는 공리에 의존하지 않았다. 두 정리에 sorryAx는 없었다.
+Together they establish optimality. When applying this general theorem to a new problem, prove all three premises for that problem.
+In the verified run, `packingOptimal` depended on `propext`, `Classical.choice`, and `Quot.sound`, while `optimalFromBound` had an empty axiom list. Both proofs passed without `sorryAx`.
 
-## 4. 현재 목표를 읽고 한 단계씩 풀어라
+## 4. Read the current goal and proceed one step at a time
 
-화면의 `⊢` 아래가 현재 증명할 내용이다. 위쪽 이름들은 이미 사용할 수 있는 변수와 가정이다. 에러가 나면 맨 앞의 원인 하나부터 고치고 다시 실행하라.
+The statement next to `⊢` is the goal to prove. The names above it are available variables and hypotheses. When an error occurs, fix the first cause and rerun the file.
 
-| 목표나 가정의 모양 | 첫 행동 | 확인할 변화 |
+| Shape of the goal or hypothesis | First action | What to check |
 |---|---|---|
-| ∀x, P x | intro x | x가 가정 쪽에 생기고 P x가 남는다 |
-| P → Q | intro h | h는 P의 증명, 목표는 Q다 |
-| P ∧ Q | constructor | P와 Q 두 목표가 생긴다 |
-| ∃x, P x | 사용할 실제 x를 제시 | 그 x가 P를 만족하는지 남는다 |
-| 이름 붙인 정의가 가려져 있다 | unfold 또는 simp에 해당 정의를 지정 | 실제 식이 드러난다 |
-| 등식으로 식을 바꿀 수 있다 | rw에 등식을 지정 | 필요한 부분이 같은 값으로 바뀐다 |
-| 이미 같은 결론의 정리가 있다 | exact 또는 apply | 가정이 맞는지 확인한다 |
-| 정수 선형 등식·부등식이다 | omega | 비선형 곱셈이나 숨은 함수가 남는지 본다 |
-| 데이터의 경우에 따라 달라진다 | cases 또는 by_cases | 모든 분기의 목표를 처리한다 |
-| 작은 값의 성질에서 큰 값으로 간다 | induction | 시작과 귀납 단계가 모두 남는다 |
+| ∀x, P x | `intro x` | x enters the context and the goal becomes P x |
+| P → Q | `intro h` | h proves P and the goal becomes Q |
+| P ∧ Q | `constructor` | Two goals appear, P and Q |
+| ∃x, P x | Supply a concrete witness x | The remaining goal shows that x satisfies P |
+| A named definition hides the expression | Use `unfold` or pass the definition to `simp` | The underlying expression becomes visible |
+| An equality can replace an expression | Pass the equality to `rw` | The relevant part changes to an equal expression |
+| A theorem already has the needed conclusion | `exact` or `apply` | Check that the hypotheses match |
+| Linear integer equalities or inequalities | `omega` | Check whether nonlinear products or hidden functions remain |
+| The result depends on cases in the data | `cases` or `by_cases` | Discharge every branch |
+| The property for smaller values yields the property for larger ones | `induction` | Prove the base case and the induction step |
 
-전술을 무작위로 길게 나열하지 마라. “어떤 가정으로 이 목표가 따라오는가”를 먼저 한 문장으로 설명하라.
-표준 라이브러리에 없는 전술은 현재 가져온 패키지를 확인하라. Mathlib에서 linarith, nlinarith, ring 등을 쓰려면 대응하는 import와 적용 가능한 식을 확인하라.
-라이브러리 검색은 원하는 결론의 형태와 가정으로 해라. 정리 이름이 비슷해도 정의역과 방향이 다를 수 있다.
-전체 증명이 실패하면 작은 example이나 보조정리에 어려운 한 단계를 분리하라. 그 단계가 해결되면 원래 증명에 연결하라.
+Explain in one sentence how the goal follows from the hypotheses before choosing tactics.
+When a tactic is absent from the standard library, check the packages imported in the file. For Mathlib tactics such as `linarith`, `nlinarith`, and `ring`, check the required imports and applicable expressions.
+Search the library by the shape of the goal and its hypotheses. Similar theorem names can refer to different domains or directions.
+If the full proof fails, isolate the difficult step in a small `example` or lemma. Once that step works, connect it to the main proof.
 
-## 5. 귀납법, 종료, 실제 알고리즘을 연결하라
+## 5. Connect induction, termination, and the algorithm
 
-### 재귀 함수의 종료
+### Termination of recursive functions
 
-1. 재귀 호출의 인자가 어떻게 작아지는지 수식으로 써라.
-2. 구조적 재귀로 바로 확인되는지 먼저 보라. 직접 줄어드는 구조가 아니면 termination_by로 감소량을 제시하라.
-3. decreasing_by에서 필요한 부등식을 증명하라. 거짓인 종료 조건을 새로운 가정이나 공리로 덮지 마라.
-4. 종료를 정당화한 뒤 함수의 결과가 명세와 맞는지 따로 증명하라.
+1. Explain algebraically how the arguments get smaller in each recursive call.
+2. Check whether structural recursion suffices. Otherwise, give a decreasing measure with `termination_by`.
+3. Prove the required inequalities in `decreasing_by`. If the decrease fails, revisit the termination argument.
+4. After proving termination, prove separately that the function's result satisfies the specification.
 
-### 알고리즘의 정당성
+### Algorithm correctness
 
-1. 독립적인 Spec(I,answer)를 정의하라. 함수의 출력을 그대로 정답의 정의로 삼으면 원하는 성질을 검사하지 못한다.
-2. 먼저 함수의 출력이 원문 제약을 지킨다는 정리를 증명하라.
-3. 임의의 다른 합법해를 변수로 두고 출력보다 좋을 수 없음을 증명하라.
-4. 원문에 불가능 입력이 있다면 None이나 별도 결과형의 의미도 증명하라.
-5. 목록·배열 구현을 최적화했다면 단순한 수학 함수와 결과가 같다는 연결 정리를 증명하라.
+1. Define an independent `Spec(I,answer)`. State the required properties of an answer independently of the function that produces it.
+2. First prove that the function returns an answer satisfying the original constraints.
+3. Take an arbitrary other feasible answer and show that it cannot improve on the output.
+4. If the problem allows infeasible inputs, prove the meaning of `None` or the separate result variant.
+5. If you optimized the list or array implementation, prove that it produces the same result as the simpler mathematical function.
 
-반복문은 초기화, 유지, 종료 시 결론을 담는 불변식을 먼저 종이에 써라. 메모이제이션은 저장된 각 값이 무엇을 의미하는지 정리하라. 메모 표가 있다는 사실만으로 순환 재귀의 종료가 보장되지는 않는다.
-Lean의 수학 함수가 맞아도 별도로 작성한 C++ 바이너리의 자료형, 파서, 갱신 순서, 출력까지 증명된 것은 아니다. 작은 입력 대조와 실제 컴파일을 이어서 수행하라.
-Lean으로 검증한 구현 자체를 실행하더라도 증명한 함수와 실제 입출력·외부 코드가 연결되는 범위를 설명하라.
+For loops, write an invariant on paper covering initialization, preservation, and the conclusion at termination. For memoization, define what each stored value means. Recursive cycles require their own termination argument even with a memo table.
+A proof of a mathematical function in Lean covers that function. Check the numeric types, parser, update order, and output of a separate C++ implementation by compiling and comparing on small inputs.
+Even when you execute the verified implementation, explain how the proved function connects to actual I/O and external code.
 
-## 6. 받아들인 정리의 가정을 점검하라
+## 6. Inspect the assumptions of the final theorem
 
-- 최종 정리에 `#print axioms 정리이름`을 실행하라. 다른 보조정리를 거쳐 들어온 공리도 확인된다.
-- sorry, admit, sorryAx가 남거나 결론을 대신하는 사용자 공리가 추가됐다면 증명 완료로 표시하지 마라.
-- propext, Classical.choice, Quot.sound 같은 표준 수학 공리의 사용과 미완성 증명의 사용을 구별하라. 문제나 프로젝트가 허용한 범위와 대조하라.
-- 화면의 목표가 없거나 컴파일이 성공해도 원하는 정리를 증명했는지 명세를 다시 읽어라. 전제에 불가능 조건을 넣으면 엉뚱한 결론도 따라온다.
-- `#eval`로 많은 사례를 계산하는 것은 그 사례들의 실행이다. 모든 입력의 증명에는 전수 범위의 완전성이나 일반 정리가 필요하다.
-- 결정 가능한 닫힌 명제에 decide를 쓸 수 있다. native_decide 등 native 평가를 쓰면 컴파일러 계산에 대한 신뢰와 별도 공리 의존이 생길 수 있다. 프로젝트 버전의 [Axioms 문서](https://lean-lang.org/doc/reference/latest/Axioms/)를 확인하고 공리 목록을 보고하라.
-- 최신 버전의 trustEvalAsAxioms 같은 옵션을 모른 채 켜서 실패를 통과시키지 마라. 요구한 신뢰 수준에 맞는 증명 방법을 선택하라.
+- Run `#print axioms theoremName` for the final theorem. This also shows axiom dependencies inherited through lemmas.
+- Treat a proof as complete only after eliminating `sorry`, `admit`, `sorryAx`, and any added axioms that stand in for the conclusion.
+- Distinguish standard mathematical axioms such as `propext`, `Classical.choice`, and `Quot.sound` from placeholders for incomplete proofs. Check which axioms the problem or project permits.
+- Reread the specification even when the file compiles and closes every goal. An impossible hypothesis can imply a conclusion unrelated to the intended problem.
+- `#eval` on many inputs checks those cases. A proof for every input requires a complete enumeration of the domain or a general theorem.
+- Use `decide` for decidable closed propositions. Native evaluation, such as `native_decide`, can introduce trust in compiler evaluation and an additional axiom dependency. Check the reference for your project's version and report the axiom list. [Lean Axioms](https://lean-lang.org/doc/reference/latest/Axioms/)
+- Understand the effect of options such as `trustEvalAsAxioms` before enabling them in newer versions. Choose a proof method that matches the required level of trust.
 
-### 명세를 별도로 비교해야 할 때
+### When the specification must be compared independently
 
-출제자가 확정한 정리와 AI가 작성한 정리를 독립적으로 대조해야 한다면 지원 버전의 lake comparator를 검토하라.
-신뢰할 명세에는 필요한 정리 이름, 정리 내용, 허용 공리가 들어가야 한다. 비교 대상 명세까지 AI가 쉽게 바꾸면 같은 문제를 풀었는지 확인하지 못한다.
-일반 작업의 필수 설치 조건으로 만들지 마라. 필요한 설정과 지원 여부는 프로젝트 버전의 `lake --help`와 [공식 Lake 문서](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/)에서 확인하라.
-lake check는 프로젝트의 증명과 공리 검사를 추가로 수행하지만 외부의 원래 문제 문장까지 대신 정해 주지는 않는다. 실행하지 않은 추가 검사를 완료했다고 쓰지 마라.
+If you need to compare an AI-written theorem against an independent statement set by the problem author, consider the Lake comparator in a version that supports it.
+A trusted specification should fix the required theorem names, statements, and permitted axioms. Protect that comparison specification from edits by the same agent so it can serve as an independent check.
+Use this extra tool when the task calls for independent comparison. Check support and configuration for the project's version using `lake --help` and the [official Lake documentation](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/).
+The `lake check` command adds project proof and axiom checks. You still need to establish that the specification matches the original problem. Report the optional checks you actually ran.
 
-## 7. 환경과 게임이론 라이브러리 선택
+## 7. Choose the environment and game theory libraries
 
-- 기존 프로젝트의 lean-toolchain과 의존성 버전을 먼저 읽어라. 최신 버전으로 임의 변경해서 실패를 해결하려 하지 마라.
-- 독립적인 작은 정수 증명은 Std만으로 끝날 수 있다. 필요한 정리 때문에 Mathlib를 쓸 때는 프로젝트에 맞는 버전을 선택하라.
-- 조합게임 라이브러리의 “언젠가 끝나고 둘 수 없으면 패배” 같은 가정이 현재 규칙과 맞는지 확인하라. 미제르나 반복 규칙을 자동으로 포함한다고 생각하지 마라.
-- noncomputable은 수학적 정의나 존재 증명에 사용할 수 있다. 실제 많은 상태의 값을 계산할 실행 알고리즘까지 제공한다는 뜻은 아니다.
-- LSP가 있으면 현재 목표와 오류를 읽는 데 활용하라. 없으면 명령줄의 해당 파일 실행 결과로 한 단계씩 진행하라.
-- 라이브러리의 청사진이나 목표 목록과 이미 증명된 정리를 구별하라. 실제 정리의 선언과 사용한 가정을 읽어라.
+- In an existing project, inspect `lean-toolchain` and the dependency versions first. Diagnose failures against the intended versions before considering a version change.
+- A small standalone integer proof may need only Std. If you need a theorem from Mathlib, pick a version compatible with the project.
+- Check whether the combinatorial game library's assumptions match the rules, such as eventual termination and a loss when a player has no legal moves. Verify support for misère play and repetition rules separately.
+- Use `noncomputable` for mathematical definitions or existence proofs when appropriate. Supply a separate executable algorithm when the task requires evaluating many states.
+- Use the language server to read goals and errors when available. Otherwise, run the file on the command line and work through its diagnostics.
+- Check the actual declarations and assumptions of proved theorems. Treat blueprints and goal lists as descriptions of planned work.
 
-## 8. 막혔을 때 계속할 순서
+## 8. Continue after a failure
 
-| 문제 | 바로 해볼 조치 |
+| Problem | Action to try first |
 |---|---|
-| 알 수 없는 정리 이름 | 현재 import와 검색 결과에서 실제 선언을 확인 |
-| 타입이 맞지 않는다 | Nat·Int·Real과 변환 시점, 함수 인자 순서를 확인 |
-| 자동 전술이 못 푼다 | 정의를 펼치고 필요한 중간 등식·부등식을 보조정리로 분리 |
-| 귀납 가정이 부족하다 | 임의로 변하는 매개변수를 일반화하고 정리 문장을 다시 점검 |
-| 종료 증명이 막힌다 | 실제로 줄지 않는 호출이나 추가 턴·순환이 있는지 확인 |
-| 가정과 목표가 모순처럼 보인다 | 작은 원문 입력을 대입해 명세 또는 알고리즘 오류를 탐색 |
-| 도구 실행이 불가능하다 | 수학적 증명과 파일을 남기고 기계 검증을 미실행으로 보고 |
+| Unknown theorem name | Check the actual declarations in the current imports and search results |
+| Type mismatch | Check `Nat`, `Int`, and `Real`, the point where values are converted, and function argument order |
+| An automatic tactic fails | Unfold definitions and extract intermediate equalities or inequalities as lemmas |
+| The induction hypothesis is too weak | Generalize parameters that can vary and recheck the theorem statement |
+| The termination proof is stuck | Look for calls that fail to decrease, extra turns, or cycles |
+| The assumptions and goal appear inconsistent | Plug in a small original input and look for a specification or algorithm error |
+| The tools cannot run | Save the mathematical proof and files, and report that machine verification is pending |
 
-결과에 증명한 정확한 명제, 사용한 Lean·라이브러리 버전, 실행 결과, 의존 공리, 자연어 명세 및 제출 코드와 연결한 범위를 적어라. 사용자가 간단한 답을 원하면 핵심만 말하고 파일에 세부 근거를 남겨라.
+Report the exact proposition proved, the Lean and library versions, execution results, axiom dependencies, and the scope of the connection to the verbal specification and submitted code. If the user wants a short answer, give the main result and keep detailed evidence in the files.
 
-## 확인할 원자료
+## Primary sources
 
-- [Lean 증명 검증](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)에서 명제의 의도, 커널 검사, 공리 점검의 역할을 확인하라.
-- [재귀 정의](https://lean-lang.org/doc/reference/latest/Definitions/Recursive-Definitions/)에서 종료량과 부분 정당성의 조건을 확인하라.
-- [전술 참고 문서](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/)에서 각 전술의 실제 동작과 지원 버전을 확인하라.
+- For the roles of the intended proposition, kernel checking, and axiom inspection, see [Validating Lean Proofs](https://lean-lang.org/doc/reference/latest/ValidatingProofs/).
+- For termination measures and conditions for partial correctness, see [Recursive Definitions](https://lean-lang.org/doc/reference/latest/Definitions/Recursive-Definitions/).
+- For tactic behavior and version support, see the [Lean Tactic Reference](https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/).

@@ -1,153 +1,153 @@
-# 문제를 계산 가능한 모형으로 바꾸기
+# Turning a Problem into a Computational Model
 
-## 목차
+## Contents
 
-1. 목표와 출력
-2. 상태와 정보
-3. 변수를 정하는 순서
-4. 여러 목표와 불확실성
-5. 수의 범위와 실제 구현
-6. 계산할 수 있는 크기
-7. 모형을 검증하는 질문
+1. Objective and output
+2. State and information
+3. Defining variables
+4. Multiple objectives and uncertainty
+5. Numeric ranges and implementation
+6. Computational budget
+7. Questions to validate the model
 
-## 1. 목표와 출력부터 써라
+## 1. Write Down the Objective and Output First
 
-지문을 읽고 “이 입력에서 ___를 골라 ___를 지키면서 ___를 최대화한다”라는 문장을 완성하라. 최소화라면 마지막 말을 바꿔라. 결정해야 할 대상을 아직 모르겠다면 다음 표에서 하나를 고르라.
+Read the problem statement and complete the sentence “For this input, choose ___ to maximize ___ subject to ___.” For a minimization problem, replace “maximize” with “minimize.” If the decision is still unclear, select a row from the table.
 
-| 무엇을 내야 하나 | 모형에 담을 것 | 빠뜨리면 생기는 문제 |
+| Required output | What to model | What goes wrong if it is omitted |
 |---|---|---|
-| 숫자 하나 | 그 값의 달성 가능성과 전역 경계 | 실제로 만들 수 없는 상한만 출력한다 |
-| 물건·간선·순서 목록 | 선택 변수와 복원 방법 | 최적값은 맞지만 출력이 불법이다 |
-| 매 턴의 행동 | 관측에서 합법수로 가는 정책 | 현재 상태에만 맞춘 해를 전체 전략이라고 한다 |
-| 가능한지 여부 | 만족해야 하는 조건의 논리곱 | 점수는 좋지만 한 조건을 어긴 해를 통과시킨다 |
-| 가능한 모든 답이나 개수 | 중복의 정의와 같은 값의 여러 해 | 최적해 하나를 찾는 가지치기로 다른 답을 지운다 |
-| 근사값이나 높은 점수 | 허용 오차, 공식 점수, 실행 예산 | 대리 지표를 개선하고 공식 점수를 떨어뜨린다 |
+| A single number | Whether that value is attainable and a global bound | The output is an upper bound that no solution attains |
+| A list of items, edges, or an ordering | Choice variables and solution reconstruction | The optimal value is correct but the output is invalid |
+| An action on each turn | A policy that maps observations to legal moves | A solution for one state is presented as a full strategy |
+| Whether a solution is feasible | The conjunction of all required conditions | A high-scoring solution passes despite violating a condition |
+| All solutions or their count | What constitutes a duplicate and whether distinct solutions can have the same value | Pruning designed to find one optimum discards other answers |
+| An approximation or a high score | Allowed error, official scoring, and runtime budget | A proxy improves while the official score declines |
 
-먼저 예제 한 개의 입력을 직접 읽고 어떤 선택이 출력으로 바뀌는지 써라. 제출 형식이 함수, 클래스, 표준 입출력, 상호작용인지 확인하라. 최적성이 같아도 출력 규칙은 별도 조건이다.
+Read one sample input by hand and trace how a choice becomes an output. Check whether the submission expects a function, a class, standard input and output, or an interactive protocol. Output rules are a separate condition even when the objective value matches.
 
-**한 입력의 최적성과 일반 알고리즘을 구별하라.** 도시 10개의 경로를 전부 조사했으면 그 입력의 최적성을 확인한 것이다. 도시가 몇 개이든 동작한다는 증명에는 모든 허용 입력의 정확성과 종료가 필요하다.
+**Distinguish optimality for one input from correctness of a general algorithm.** Enumerating every route for a ten-city instance verifies optimality for that instance. Extending the claim to any number of cities requires correctness and termination on every allowed input.
 
-## 2. 상태와 정보가 충분한지 검사하라
+## 2. Check That the State Captures Enough Information
 
-상태는 앞으로 가능한 선택과 보상을 결정하기 위해 기억해야 할 내용이다. 과거 이력을 줄여 저장할 때 아래 순서로 검사하라.
+A state stores the information that determines future choices and rewards. When compressing a history into a state, check the following.
 
-1. 서로 다른 두 과거를 같은 상태로 표시해 봐라.
-2. 이후 같은 행동을 붙일 수 있는지 확인하라.
-3. 붙였을 때 같은 다음 상태와 같은 추가 보상을 얻는지 확인하라.
-4. 다르면 구별에 필요한 정보를 상태에 더하라.
+1. Represent two distinct histories by the same state.
+2. Check whether the same action is available after both histories.
+3. Check whether the action leads to the same next state and incremental reward.
+4. If there is a difference, add enough information to distinguish the histories.
 
-| 겉보기 상태 | 함께 저장해야 할 수 있는 정보 |
+| Apparent state | Information you may also need |
 |---|---|
-| 격자의 좌표 | 열쇠, 남은 벽 부수기, 차례, 낮과 밤 |
-| 방문한 도시 집합 | 마지막 도시, 시작 도시, 남은 연료 |
-| 돌 개수 | 이전에 가져간 수, 패스 권리, 현재 차례 |
-| 카드의 공개 배열 | 자신의 패, 공개 행동 이력, 확률을 추정하는 데 필요한 정보 |
-| 반복 가능한 보드 | 반복 판정 횟수, 남은 턴, 되돌릴 수 없는 상태 변화 |
-| 작업 목록의 앞부분 | 기계별 사용 종료 시각, 공용 자원 사용량 |
+| Grid coordinates | Keys, remaining wall breaks, whose turn it is, and whether it is day or night |
+| Set of visited cities | Last city, starting city, and remaining fuel |
+| Number of stones | Previous take, pass rights, and whose turn it is |
+| Public arrangement of cards | Your hand, the public action history, and information needed to estimate probabilities |
+| Board position that can recur | Repetition count, remaining turns, and irreversible state changes |
+| Prefix of a job list | End time for each machine and shared resource usage |
 
-**예제. 쿠폰 하나가 있는 경로**를 생각하라. 같은 정점에 비용 5로 도착했어도 쿠폰이 남은 경우와 사용한 경우는 미래가 다르다. 정점을 `(위치, 쿠폰 사용 여부)`로 확장한 뒤 최단경로를 구하라. 비용이 낮다는 이유만으로 쿠폰을 잃은 상태가 다른 상태를 항상 지배한다고 결론 내리지 마라.
+**Consider a route with one coupon.** Two paths can reach the same vertex at cost 5, with the coupon still available on one path and spent on the other. Expand each vertex to `(location, coupon used)` and then find a shortest path. Lower cost alone does not establish that a state with a spent coupon dominates one with a coupon available.
 
-**환경의 전체 상태와 플레이어의 관측을 따로 써라.** 심판은 모든 카드를 알아도 전략은 자신의 관측만 사용해야 한다. 관측이 같은 두 상태를 번갈아 주고 행동 분포가 달라지는지 검사하라. 난수까지 고정했는데 행동이 달라지면 비공개 정보가 새거나 합법수가 잘못 정의됐을 수 있다.
+**Record the full environment state and the player's observation separately.** The referee may know every card, but the strategy must use only its own observations. Give the strategy two states with the same observation and compare the resulting action distributions. If the action changes with the random seed held fixed, hidden information may be leaking or the legal-move rule may be wrong.
 
-동시에 행동하는 게임을 번갈아 움직이는 코드로 구현할 때는 먼저 선택한 행동을 둘째 플레이어에게 공개하지 마라. 두 행동을 모은 후 전이를 계산하라.
+When implementing simultaneous moves in code that processes players sequentially, keep the first player's choice hidden from the second. Compute the transition after collecting both actions.
 
-## 3. 변수를 정하는 순서
+## 3. Define the Variables
 
-아래 네 가지를 실제 문제의 용어로 기록하라.
+Record these four pieces in the vocabulary of the actual problem.
 
-| 항목 | 예시 | 검사 |
+| Component | Example | Check |
 |---|---|---|
-| 변수 | 물건 i를 고르면 xᵢ=1, 빼면 0 | 1/2개 선택이 허용되는가 |
-| 정의역 | xᵢ∈{0,1}, 시작 시각 sᵢ≥0 | 정수인지 실수인지, 위아래 한계가 있는가 |
-| 제약 | Σwᵢxᵢ≤W | 입력 단위와 등호 허용이 맞는가 |
-| 목적함수 | Σvᵢxᵢ 최대 | 할인·벌점·보너스·반올림 순서가 들어갔는가 |
+| Variable | xᵢ=1 if you select item i, and 0 otherwise | Is it legal to choose half an item? |
+| Domain | xᵢ∈{0,1}, start time sᵢ≥0 | Integer or real? Are there lower and upper limits? |
+| Constraint | Σwᵢxᵢ≤W | Do the units match the input, and is equality allowed? |
+| Objective | Maximize Σvᵢxᵢ | Are discounts, penalties, bonuses, and the order of rounding included? |
 
-1. 모든 합법해를 변수로 표현할 수 있는지 보여라. 표현할 수 없는 최적해가 있으면 모형이 지나치게 좁다.
-2. 변수에서 실제 답을 복원하고 원문을 지키는지 보여라. 원문에서 금지된 해가 섞이면 후보의 합법성을 별도 검사하라.
-3. 목적값이 복원한 답의 공식 점수와 같은지 확인하라. 후보끼리 순위를 바꾸는 변환은 피하라.
-4. 필요하면 먼저 **완화 모형**을 풀어라. 원래 모든 해를 포함하고 더 많은 해도 허용하면 최대화의 상한, 최소화의 하한으로 쓸 수 있다.
-5. 반대로 특정 모양만 허용하면 찾은 해의 점수는 최대화의 하한, 최소화의 상한이다. 그 부분만 탐색하고 전역 최적이라고 말하지 마라.
+1. Show that the variables represent every legal solution. A model that excludes a possible optimum is too restrictive.
+2. Reconstruct a concrete answer from the variables and check it against the statement. If the model admits solutions the statement forbids, check the candidate's feasibility separately.
+3. Compare the modeled objective with the official score of the reconstructed answer. Avoid transformations that change the ordering of candidates.
+4. Solve a **relaxation** first if helpful. A model that contains all original solutions and admits others gives an upper bound for maximization or a lower bound for minimization.
+5. If you restrict the model to a particular class, the best solution found gives a lower bound for maximization or an upper bound for minimization. A search over that restricted set alone cannot establish global optimality.
 
-예를 들어 0-1 배낭에서 물건을 나누어 담게 하면 최대 점수의 상한을 얻는다. 물건의 일부만 후보로 남기면 그중 얻은 최고점은 하한이다. 어느 쪽으로 범위를 바꿨는지 먼저 써라.
+In 0–1 knapsack, allowing fractional items yields an upper bound on the maximum score. Keeping only a subset of items yields a lower bound from the best score within that subset. State which way you changed the feasible set.
 
-## 4. 여러 목표와 불확실성
+## 4. Multiple Objectives and Uncertainty
 
-### 목표가 둘 이상이면 비교 규칙을 정하라
+### Define the Comparison Rule for Multiple Objectives
 
-- **사전식 우선순위**라면 첫 목표를 최적화하고 그 값을 제약으로 고정한 뒤 둘째 목표를 풀어라. 시간 내에 첫 목표를 증명하지 못했다면 전체 사전식 최적성도 미확정이다.
-- **가중합**이라면 가중치와 단위를 원문에서 가져와라. 임의로 고른 가중치는 사용자의 선호를 대신한 가정이다. 답에 알려라.
-- **파레토 해**라면 다른 모든 목표를 나쁘게 하지 않고 한 목표 이상을 개선하는 해가 없어야 한다. 가중합 하나가 이산 문제의 파레토 해 전체를 찾는다고 가정하지 마라.
-- **제약형 목표**라면 “지연은 10 이하로 지키고 비용 최소화”처럼 한계를 제약에 넣어라. 큰 벌점 하나를 곱해 목적함수에 넣는 경우 언제 제약 위반이 완전히 배제되는지 증명하라.
+- **Lexicographic priorities.** Optimize the first objective, fix its value with a constraint, and optimize the second. If you cannot certify the first optimum within the budget, overall lexicographic optimality remains unverified.
+- **Weighted sum.** Take the weights and units from the statement. Weights you choose yourself encode assumptions about the user's preferences. Disclose them in the answer.
+- **Pareto efficiency.** A solution is Pareto efficient if no other solution improves at least one objective without worsening any of the others. A single weighted sum need not find every Pareto-efficient solution to a discrete problem.
+- **Objective with a constraint.** Put the limit in the constraints, as in “minimize cost with latency at most 10.” If you add a large penalty to the objective instead, prove when the penalty rules out all constraint violations.
 
-사전식 점수 `(완료 수, -비용)`을 `M×완료 수−비용`으로 바꾸고 싶다면 비용 차이의 최댓값보다 M이 커야 한다. 비용 차이가 1,000까지 나는데 M=100을 쓰면 완료 한 개의 우선순위가 뒤집힌다. 첫 목표가 실수라서 차이가 임의로 작을 수 있으면 유한한 M 하나로 사전식을 표현하기 어렵다.
+To replace the lexicographic score `(completed count, -cost)` with `M × completed count − cost`, choose M greater than the largest possible cost difference. If costs can differ by 1,000, M=100 can reverse the priority of one completed item. When the first objective is real-valued and differences can be arbitrarily small, a single finite M may fail to encode the lexicographic ordering.
 
-### 불확실성이 어디서 오는지 써라
+### State the Source of Uncertainty
 
-| 목표 | 구체적으로 계산할 것 | 주의할 것 |
+| Objective | What to compute | What to check |
 |---|---|---|
-| 알려진 확률의 기대값 | 각 경우의 보상×확률의 합 | 최악의 경우 보장과 다르다 |
-| 가장 나쁜 경우 대비 | 모든 허용 상황 중 최저 보상 | 허용 상황의 집합을 정확히 적어라 |
-| 확률 제약 | 실패 확률이 한도 이하인지 | 소수의 무실패 표본만으로 0이라고 하지 마라 |
-| 꼬리 위험 | 손실이 큰 구간의 분포와 집계 기준 | 평균 개선이 꼬리 손실을 키울 수 있다 |
-| 온라인 결정 | 현재까지 공개된 정보로 행동 | 미래 입력을 보고 선택한 답은 오프라인 기준이다 |
-| 적응형 결정 | 관측 후 무엇을 다시 정할 수 있는지 | 결정을 바꾸는 시점과 정보가 양화사에 들어간다 |
+| Expected value with known probabilities | Sum the reward times the probability for each case | This establishes an average over the distribution |
+| Protection against the worst case | Minimum reward over all admissible scenarios | Define the set of admissible scenarios precisely |
+| Chance constraint | Whether the probability of failure is within the limit | A small sample with zero failures is insufficient to infer a zero probability |
+| Tail risk | The distribution over large losses and how you aggregate them | A better mean can come with worse losses in the tail |
+| Online decision | An action based on information revealed so far | A choice made with knowledge of future inputs is an offline benchmark |
+| Adaptive decision | What can be decided again after an observation | The quantifiers must reflect the timing and the available information |
 
-**동전을 보고 선택할 수 있는가**를 먼저 확인하라. 앞면이면 A가 10점, B가 0점이고 뒷면이면 반대라면, 보기 전에 하나를 고를 때 기대 최고점은 5다. 보고 고르면 10이다. 상황마다 따로 최적화한 값을 평균 내면 뒤의 문제를 푼 셈이다.
+**Check whether you can see the coin before choosing.** Suppose A scores 10 and B scores 0 on heads, with the scores reversed on tails. Choosing before seeing the outcome gives a best expected score of 5. Choosing after seeing it gives 10. Optimizing separately in each scenario and averaging the results solves the latter problem.
 
-매번 상대를 만나는 알고리즘에서 다음을 구분하라.
+When the algorithm faces an opponent repeatedly, distinguish the following cases.
 
-- 상대가 일정한 확률분포로 선택하면 그 분포에 대한 기대값을 최적화하라.
-- 상대가 내 전략을 알고 대응하면 합법적인 최적 대응을 계산하라.
-- 상대가 내 실제 난수 결과를 보는지에 따라 혼합전략의 보장이 바뀐다.
-- 상대가 과거를 보고 변한다면 고정 표본 분포에 맞춘 성능만으로 전체를 보장하지 마라.
+- If the opponent follows a fixed distribution, optimize the expectation under that distribution.
+- If the opponent sees your strategy and then responds, compute a legal best response.
+- A mixed strategy's guarantee depends on whether the opponent sees your realized random choice.
+- If the opponent adapts to history, performance under a fixed sampling distribution alone cannot support a general guarantee.
 
-## 5. 수의 범위와 실제 구현을 맞춰라
+## 5. Match Numeric Ranges to the Implementation
 
-### 정수와 실수
+### Integers and Real Numbers
 
-1. 덧셈·곱셈·누적합의 최댓값을 계산하라. 원소 하나가 32비트에 들어가도 n개 합이나 비교용 곱은 넘칠 수 있다.
-2. C++에서 곱하기 전에 넓은 정수로 변환하라. 이미 좁은 타입에서 넘친 값을 나중에 바꾸면 복구되지 않는다.
-3. `INF`에 비용을 더하기 전에 도달 가능성을 검사하라. 음의 비용과 `−INF`도 같은 문제다.
-4. 정확한 분수 비교는 분모가 양수인지 확인한 뒤 교차곱하라. 교차곱이 넘치면 더 넓은 정수나 임의 정밀도를 써라.
-5. 실수 계산은 허용 오차가 절대인지 상대인지, 0 근처에서 무엇을 비교하는지 정하라. `1e−9` 하나를 모든 문제에 붙이지 마라.
-6. 확률은 음이 아니고 합이 1인지 검사하라. 반올림한 소수로 바꾼 결과를 정확한 증명으로 쓰려면 원래 분수로 재검산하라.
+1. Bound additions, products, and cumulative sums. Elements that fit in 32 bits can still produce a sum over n elements or a comparison product that overflows.
+2. In C++, cast to a wider integer type before multiplying. A cast after overflow in the narrower type cannot recover the correct value.
+3. Check reachability before adding a cost to `INF`. Negative costs and `−INF` raise the same issue.
+4. To compare fractions exactly, ensure the denominators are positive, then cross-multiply. Use wider integers or arbitrary precision if the products can overflow.
+5. For floating-point computations, decide whether the tolerance is absolute or relative and what to compare near zero. Choose the tolerance for the problem at hand.
+6. Check that probabilities are nonnegative and sum to 1. To certify a result from rounded decimals exactly, recheck it using the original fractions.
 
-**큰 기준점에 가려지는 차이**를 점검하라. 점수가 10³⁰과 10³⁰+1이면 차이는 1이다. 두 점수를 먼저 부동소수점으로 바꾸면 같은 값이 될 수 있다. 같은 입력끼리 정확한 차이를 먼저 구하고 통계나 시각화에 전달하라.
+**Look for differences hidden by a large baseline.** The difference between 10³⁰ and 10³⁰+1 is 1. Converting both scores to floating point first can make them equal. Compute the exact paired differences on matching inputs before passing them to statistical or visualization tools.
 
-### 구간과 방향
+### Intervals and Directions
 
-- 구간이 `[l,r]`인지 `[l,r)`인지 표 한 줄로 고정하라. 길이는 각각 r−l+1과 r−l이다.
-- 도달 시간과 출발 시간이 같아도 되는지 확인하라. 겹치지 않는 회의에서 `끝≤시작`과 `끝<시작`은 답이 달라진다.
-- 무방향 간선을 방향 간선 두 개로 넣을 때 용량이나 비용을 두 번 쓸 수 있는지 확인하라.
-- 값이 같은 정렬 원소의 순서가 의미를 가지면 동점 규칙까지 써라. 안정 정렬에 우연히 의존하지 마라.
+- Write down whether intervals are `[l,r]` or `[l,r)`. Their lengths are r−l+1 and r−l, respectively.
+- Check whether arrival and departure times can coincide. For nonoverlapping meetings, `end≤start` and `end<start` give different answers.
+- When representing an undirected edge by two directed edges, check whether using the capacity or cost twice is legal.
+- Specify the tie-breaking rule if the order of equal sort keys matters. Rely on stable sorting only when stability is part of the intended rule.
 
-## 6. 입력 크기를 보고 계산 예산을 잡아라
+## 6. Set the Computational Budget from the Input Size
 
-정점 수, 간선 수, 상태 수, 한 상태의 행동 수를 각각 세라. “O(n²)”만 쓰지 말고 n의 실제 최댓값을 넣어라.
+Count vertices, edges, states, and actions per state separately. Give the actual maximum n alongside an estimate such as O(n²).
 
-| 관찰 | 후보 |
+| Observation | Candidates |
 |---|---|
-| 원소 수는 작고 숫자만 크다 | 부분집합, 순열, MITM, 분기 한정 |
-| 원소 수는 크지만 용량·값 합이 작다 | 배낭 DP, 비트셋 |
-| 폭·트리폭·남은 자원처럼 작은 매개변수가 있다 | 그 매개변수를 상태로 둔 DP나 분기 |
-| 모든 게임 상태가 수십만 개 정도로 명시된다 | 상태 그래프, 역방향 판정, 메모이제이션 |
-| 게임 트리의 분기가 크고 정해가 불필요하다 | 시간 제한 탐색, 샘플링, 휴리스틱 |
-| 똑같은 질문이 많다 | 전처리, 캐시, 오프라인 처리, 자료구조 |
+| Few elements with large numeric values | Subset search, permutations, meet-in-the-middle, branch-and-bound |
+| Many elements with small capacity or small total value | Knapsack DP, bitsets |
+| A small parameter such as width, treewidth, or remaining resources | DP or branching parameterized by it |
+| All game states are explicit and number in the hundreds of thousands | State graphs, retrograde analysis, memoization |
+| A highly branching game tree where an exact solution is unnecessary | Time-limited search, sampling, heuristics |
+| Many identical queries | Preprocessing, caching, offline processing, data structures |
 
-실제 속도는 언어·자료구조·메모리 배치에 따라 달라진다. 배열 원소가 Python 객체인지 고정 폭 정수인지 구별하라. 딕셔너리에 상태 수를 곱한 메모리도 재라. 재귀 깊이와 복사 비용을 포함하라.
+Actual performance depends on the language, data structure, and memory layout. Check whether array elements are Python objects or fixed-width integers. Estimate dictionary memory from the number of states. Account for recursion depth and copying.
 
-다른 성능의 방법을 동시에 시도할 때 공통 기준 풀이와 같은 채점기를 써라. 작은 입력에 강한 방법과 큰 입력에 강한 방법을 임계값으로 나누면 그 경계 양쪽에서 다시 검사하라.
+Use the same reference solver and judge for methods with different performance profiles. If you switch at a threshold from a method suited to small inputs to one suited to large inputs, test both sides of that threshold.
 
-## 7. 모형을 검증하는 질문
+## 7. Questions to Validate the Model
 
-수식과 코드를 작성한 후 아래 질문을 실제 입력에 적용하라.
+After writing the equations and code, apply these questions to real inputs.
 
-1. 모든 변수를 0으로 두면 허용되는가? 원문과 답이 같은가?
-2. 선택이 하나도 없거나 마지막 행동만 남으면 누가 이기는가?
-3. 입력을 서로 바꾸거나 이름만 바꾸면 답이 유지돼야 하는가?
-4. 제약을 느슨하게 했는데 최대값이 낮아지거나 최소값이 높아졌는가?
-5. 더 큰 실행 예산을 줬는데 저장한 최고 합법해를 잃었는가?
-6. 정해보다 좋은 점수가 나왔는가? 합법성, 점수 부호, 누락된 제약부터 보라.
-7. “이 예제들은 맞다” 다음에 붙일 일반적인 증명이 있는가?
+1. Is the all-zero assignment feasible? Does the answer match the original statement?
+2. Who wins when there are no choices or only the last action remains?
+3. Should the answer stay the same after exchanging inputs or renaming them?
+4. Did relaxing a constraint make a maximum smaller or a minimum larger?
+5. Did a larger runtime budget cause you to lose the best feasible solution already stored?
+6. Did you obtain a better score than the exact solution? Check feasibility, the sign of the score, and missing constraints first.
+7. What general proof can you give after observing that the examples pass?
 
-이 질문으로 찾은 오류는 회귀 입력으로 남겨라. 문제 모델이 달라지면 기존 증명과 테스트를 그대로 재사용하지 말고 달라진 조건의 영향을 추적하라.
+Keep any inputs that expose errors as regression cases. If the model changes, trace the effects of the revised conditions before reusing existing proofs and tests.

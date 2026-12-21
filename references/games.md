@@ -1,166 +1,166 @@
-# 결정적인 게임을 정확히 푸는 법
+# Solving deterministic games exactly
 
-## 목차
+## Contents
 
-- 1절에서 게임 규칙과 목표를 정리하라.
-- 2절에서 종료하는 게임의 승패와 한 수를 구하라.
-- 3절에서 미제르 규칙을 처리하라.
-- 4절에서 순환과 무승부를 처리하라.
-- 5절에서 그런디 수와 게임의 합을 계산하라.
-- 6절에서 주기·대칭·전략 훔치기의 조건을 확인하라.
-- 7절에서 비대칭 게임과 점수 게임을 풀어라.
-- 8절에서 정확성을 유지하며 탐색을 줄여라.
-- 9절에서 잘못된 축약을 반례로 검사하라.
+- Use Section 1 to specify the rules and objective.
+- Use Section 2 to find the outcome and a move in a terminating game.
+- Use Section 3 for misère play.
+- Use Section 4 for cycles and draws.
+- Use Section 5 to compute Grundy numbers and sums of games.
+- Use Section 6 to check the conditions for periodicity, symmetry, and strategy stealing.
+- Use Section 7 for partizan games and scoring games.
+- Use Section 8 to reduce search while preserving correctness.
+- Use Section 9 to test proposed reductions with counterexamples.
 
-확률, 숨은 정보, 반복되는 상태의 기대 보상은 [확률·불완전정보](stochastic-games.md)로 이동하라. 동시에 고르는 수와 일반합 균형은 [균형 계산](equilibria.md)을 읽어라. 먼저 아래의 규칙 점검은 함께 사용하라.
+For randomness, hidden information, and expected rewards from recurring states, see [Stochastic games and imperfect information](stochastic-games.md). For simultaneous moves and general-sum equilibria, see [Computing equilibria](equilibria.md). Use the rule checklist below for those games as well.
 
-## 1. 규칙을 여섯 줄로 써라
+## 1. Specify the rules in six lines
 
-1. **상태**에 판, 차례, 남은 횟수, 공용 자원, 재사용 권리, 반복 판정에 필요한 기록을 담아라. 같은 상태에서 다음 수나 보상이 달라지면 빠진 정보가 있다.
-2. **한 수**로 고를 수 있는 것과 변하는 부분을 써라. 추가 턴, 패스, 강제 수, 동시 선택, 여러 판을 한꺼번에 바꾸는 수를 표시하라.
-3. **끝**을 정하라. 막힌 사람, 마지막 수를 둔 사람, 목표를 먼저 밟은 사람 중 누구의 승리인지 확인하라. 시작부터 끝 상태인 입력도 따로 읽어라.
-4. **정보**를 정하라. 심판의 전체 상태와 플레이어의 관측을 구별하라. 난수가 언제 공개되는지 써라.
-5. **선호**를 정하라. 승리·무승부·패배의 순서, 승리까지의 수, 최종 점수, 전체 점수 차 중 비교할 것을 정하라.
-6. **상대**를 정하라. 최적으로 대응하는 상대인지 고정 봇인지 확인하라. 세 명 이상이면 각자의 점수와 동맹 여부를 써라.
+1. **State.** Include the board, player to move, remaining turns, shared resources, reusable rights, and any history needed to detect repetition. If identical states allow different next moves or produce different rewards, the state representation is missing information.
+2. **Move.** State what a player can choose and what changes. Account for extra turns, passes, forced moves, simultaneous choices, and moves that affect several boards at once.
+3. **Ending.** Check whether the winner is the player with no legal move, the last player to move, or the first to reach a goal. Check inputs that start in a terminal state separately.
+4. **Information.** Distinguish the referee's full state from the player's observations. Specify when the result of each random choice becomes visible.
+5. **Preferences.** State what the players compare, such as the ordering of wins, draws, and losses, the number of moves to a win, the final score, or the overall score difference.
+6. **Opponent.** Check whether the opponent responds optimally or follows a fixed bot policy. With three or more players, specify each player's payoff and any alliances.
 
-| 단서 | 선택할 방법 | 먼저 확인할 조건 |
+| Clue | Method | Condition to check first |
 |---|---|---|
-| 두 명이 번갈아 두고 항상 끝난다 | 뒤에서부터 승패 또는 미니맥스 | 매번 감소하는 양 |
-| 같은 상태로 돌아올 수 있다 | 역방향 승패 판정 | 무한 진행과 반복의 점수 |
-| 독립된 판 중 하나만 움직인다 | 그런디 수의 XOR | 공평 게임, 정상 규칙, 독립성 |
-| 사람마다 허용된 수가 다르다 | 차례를 포함한 탐색, 필요하면 게임 대수 | 누구 기준의 가치인지 |
-| 상태 수는 작지만 플레이 길이가 크다 | 상태 그래프와 반복 규칙 | 상태에 이력이 충분한지 |
-| 깊이가 커서 끝까지 못 본다 | 알파베타, 반복 깊이 탐색, 평가함수 | 어디부터 추정값인지 |
+| Two players alternate and play always ends | Work backward with win/loss analysis or minimax | A quantity that decreases on every move |
+| A state can recur | Retrograde outcome analysis | How the rules score infinite play and repetition |
+| Each move affects one independent board | XOR of Grundy numbers | Impartial play, normal play, and independence |
+| Legal moves differ by player | Search with the turn in the state, using combinatorial game algebra if needed | Whose perspective the value uses |
+| Few states but potentially long play | State graph and repetition rules | Whether the state includes enough history |
+| The search is too deep to reach every terminal state | Alpha-beta, iterative deepening, and an evaluation function | Where the values become estimates |
 
-## 2. 항상 끝나는 게임의 승패 표
+## 2. Win/loss tables for terminating games
 
-매번 차례가 바뀌고 무승부가 없다면 **지금 둘 사람**이 이길 때 W, 질 때 L로 적어라. 남은 돌, 빈칸, 남은 턴처럼 항상 작아지는 음이 아닌 정수를 찾아라.
+If turns always alternate and draws are impossible, write W when the player to move can win and L when that player loses under optimal play. Find a nonnegative integer that always decreases, such as the number of stones, empty squares, or remaining turns.
 
-1. 막히면 지는 규칙에서는 후속 상태가 없는 칸을 L로 놓아라.
-2. 다음 상태에 L이 하나라도 있으면 현재를 W로 놓고 그 수를 기록하라.
-3. 다음 상태가 전부 W이면 현재를 L로 놓아라.
-4. 같은 상태를 다시 풀지 않도록 저장하라. 작은 크기부터 계산하거나 재귀 호출 전에 종료 순서를 증명하라.
-5. W에서는 기록한 수로 상대에게 L을 준다. L에서는 상대가 실수할 수 있는 전략을 별도 목표로 구할 수 있으나, 최선의 상대에게 승리한다고 말하지 마라.
+1. Under the rule that having no move loses, label states with no successors L.
+2. If any successor is L, label the current state W and record the move to it.
+3. If every successor is W, label the current state L.
+4. Store each result to avoid solving the same state repeatedly. Compute smaller states first or prove the order of termination before making recursive calls.
+5. At W, use the recorded move to hand the opponent an L state. At L, inducing a mistake can be a separate objective. Report the result against optimal play as a loss.
 
-돌을 1개 또는 2개 가져가고 마지막 돌을 가져가면 이길 때 0~7개의 결과는 L,W,W,L,W,W,L,W이다. 3의 배수에서는 두 선택 모두 W로 가고, 다른 수에서는 3의 배수로 이동할 수 있다.
+If a player can take one or two stones and taking the last stone wins, the outcomes from 0 through 7 stones are L,W,W,L,W,W,L,W. From a multiple of 3, both available moves lead to W. From any other size, a move leads to a multiple of 3.
 
-**승패와 최적 수는 함께 검증하라.** 출력한 수가 합법이고 실제로 상대의 패배 상태로 가는지 확인하라. 답이 여러 개면 요구한 동점 기준으로 고르라.
+**Verify the outcome and the optimal move together.** Check that the reported move is legal and actually gives the opponent an L state. When several moves work, apply the requested tie-breaking rule.
 
-**종료 증명이 막히면** 점화식에 현재 상태가 다시 나오는지 확인하라. 예를 들어 패스가 무제한이면 돌 수가 그대로인 간선이 생긴다. 그냥 메모이제이션 재귀를 돌리면 미완성 값을 다시 읽을 수 있다.
+**If termination is hard to prove,** check whether the recurrence can revisit the current state. For example, unlimited passes create edges that leave the stone count unchanged. Naive memoized recursion can then revisit an unfinished value.
 
-## 3. 마지막 수가 지는 미제르 규칙
+## 3. Misère play, where the last move loses
 
-막힌 사람이 이기는 규칙이면 빈 상태를 W로 두고 나머지는 같은 승패 재귀로 풀어라. 초기 빈 상태에 별도 판정이 있으면 그 규칙을 따르라.
+If the player with no legal move wins, label empty states W and use the same win/loss recurrence for the other states. Follow any separate rule for an initially empty state.
 
-**미제르 님**에만 다음 공식을 사용하라. 한 번에 한 더미를 양의 개수만큼 줄이며 두 명이 번갈아 두는 경우다.
+Apply the following rule to **misère Nim**, where two players alternate and remove a positive number of stones from just one heap per move.
 
-- 양의 더미가 전부 1이면 개수가 홀수일 때 L이다. 한 개에서는 마지막 돌을 내가 가져가므로 진다. 두 개에서는 상대가 마지막 돌을 가져간다.
-- 크기 2 이상인 더미가 있으면 모든 크기의 XOR가 0일 때 L이다.
-- 큰 더미가 하나만 남으면 그것을 0이나 1로 줄여 상대에게 1짜리 더미를 홀수 개 남겨라.
-- 큰 더미가 둘 이상이면 정상 님처럼 XOR를 0으로 만드는 수를 찾아라. 이 수로 모두 1짜리가 되는 특수 전환도 점검하라.
+- If all nonempty heaps have size 1, an odd number of heaps is L. With one heap, you take the last stone and lose. With two heaps, the opponent takes the last stone.
+- If at least one heap has size 2 or more, the position is L exactly when the XOR of all heap sizes is 0.
+- When exactly one large heap remains, reduce it to 0 or 1 so the opponent faces an odd number of heaps of size 1.
+- When there are at least two large heaps, find a move that sets the XOR to 0 as in normal-play Nim. Check the special transition to a position with only heaps of size 1 as well.
 
-다른 미제르 게임의 합에는 이 공식을 적용하지 마라. 끝 상태를 바꾸면 정상 규칙의 그런디 수를 그대로 XOR해도 승패를 보존하지 않는다. 작은 합 전체를 직접 풀고, 같은 계열의 모든 부분게임을 다뤄야 할 때만 전문적인 미제르 몫 이론을 검토하라. [Siegel 강의 3강](https://library.slmath.org/books/Book70/files/1006.pdf#page=13)의 적용 범위를 확인하라.
+Other sums of misère games require their own analysis. Changing the terminal rule invalidates a direct XOR of normal-play Grundy numbers as a test for the outcome. Solve small sums directly. Consider the specialized theory of misère quotients if you need to handle every subgame in the same family. Check the scope of the result in [Siegel's third lecture](https://library.slmath.org/books/Book70/files/1006.pdf#page=13).
 
-## 4. 순환에서는 역방향으로 확정하라
+## 4. Resolve cycles with retrograde analysis
 
-다음 절차는 유한 상태, 확정된 종료 결과, 매번 차례 교대, 무한 진행은 무승부, 두 사람 모두 W>D>L을 선호한다는 전제다. 같은 판이라도 반복 횟수에 따라 종료하면 횟수를 상태에 넣어라.
+This method assumes a finite state space, fixed terminal outcomes, alternating turns, draws for infinite play, and both players preferring W>D>L. If the rules end the game after a certain number of repetitions of a position, include the count in the state.
 
-1. 각 상태의 후속 목록과 그 상태로 들어오는 역방향 간선을 만들어라.
-2. 끝 상태의 W 또는 L을 큐에 넣어라. 미확정 상태마다 아직 처리하지 않은 후속 상태 수를 기록하라.
-3. 큐에서 L을 꺼내면 그곳으로 갈 수 있는 미확정 직전 상태는 W다.
-4. W를 꺼내면 직전 상태의 남은 수를 하나 줄여라. 모두 W로 확정되면 직전 상태는 L이다.
-5. 새로 확정한 상태를 큐에 넣고 반복하라. 끝까지 미확정인 상태는 D다.
-6. W에서는 L로 가는 수, D에서는 D로 가는 수를 기록하라. 패배를 피할 수 있는지와 승리를 강제할 수 있는지를 구분하라.
+1. Build the list of successors and the list of incoming edges for each state.
+2. Enqueue the terminal W and L states. For each unresolved state, keep a count of its unprocessed successors.
+3. When you dequeue an L state, label any unresolved predecessor that can reach it W.
+4. When you dequeue a W state, decrement the remaining count of each predecessor. If every successor has been resolved as W, label the predecessor L.
+5. Enqueue each state when it is resolved and repeat. States that remain unresolved are D.
+6. At W, record a move to L. At D, record a move to D. Distinguish avoiding defeat from forcing a win.
 
-A에서 A와 막힌 B로 갈 수 있고 막히면 진다면 A는 W다. DFS 중 A를 다시 만났다는 이유로 A를 무승부로 확정하면 틀린다. 순환 내부에도 승리 출구가 있다.
+Suppose A has moves to itself and to a blocked B, and having no legal move loses. Then A is W. Encountering A again during DFS is insufficient evidence for a draw, since a cycle can have a winning exit.
 
-[exact.py](../scripts/exact.py)의 `solve_graph`는 이 조건에 맞는다. 후속 상태를 빠짐없이 전달하라. 중복 간선은 역간선과 차감 횟수를 일관되게 세거나 양쪽 모두 제거하라. 시간과 공간은 정점·간선 수의 합에 비례한다.
+The `solve_graph` function in [exact.py](../scripts/exact.py) implements these assumptions. Supply all successors. Either count duplicate edges consistently in the reverse lists and counters or remove them from both. Time and space are proportional to the sum of the numbers of vertices and edges.
 
-**상대가 지연해도 끝난다는 증서가 필요하면** W의 선택과 L의 모든 후속 상태에 대해 더 작은 단계로 내려가는 순위를 함께 제시하라. 승패 라벨의 순환 방정식만 검사하면 W와 L로 번갈아 표시한 영원한 순환을 잘못 인정할 수 있다. 실제 역방향 확정 순서로 감소를 보일 수 있다.
+**If you need a certificate that play ends even when the opponent delays,** give a rank that decreases on the selected move in each W state and on every successor in each L state. Checking just the outcome equations can incorrectly accept an infinite cycle with alternating W and L labels. The order of resolution in retrograde analysis can supply a decreasing rank.
 
-**가장 빨리 이기는 수**까지 필요하면 승패를 먼저 확정한 뒤 거리를 구하라. W는 L 자식의 거리 최솟값에 1을 더하고, 상대가 최대한 늦춘다고 가정한 L은 W 자식의 거리 최댓값에 1을 더한다. 단순 FIFO가 요구한 거리 순서를 보장하는지 확인하거나 별도로 순위를 계산하라.
+**If you also need the fastest winning move,** first resolve the outcomes and then compute distances. At W, add 1 to the smallest distance among L children. At L, add 1 to the largest distance among W children, assuming the opponent delays as long as possible. Check that simple FIFO processing gives the required distance order, or compute ranks separately.
 
-추가 턴, 특정 목표 도달, 주기적으로 점수를 얻는 게임은 이 W/L 부호 전환을 그대로 쓰지 마라. 차례와 누적 보상에 맞는 목적함수를 다시 정하라.
+Extra turns, reaching specific goals, and scoring at regular intervals call for an objective that accounts for the turn and accumulated reward. The alternating W/L convention above assumes a turn change on every move.
 
-## 5. 그런디 수와 독립된 게임의 합
+## 5. Grundy numbers and sums of independent games
 
-확률·숨은 정보가 없고, 두 사람이 같은 상태에서 같은 수를 둘 수 있고, 번갈아 두며, 항상 끝나고, 막히면 지는 게임에 사용하라. 이런 게임을 공평 게임이라 한다.
+Use this method for games with no chance or hidden information, identical moves available to both players from the same position, alternating turns, guaranteed termination, and a loss for the player with no move. Identical legal moves for both players make these impartial games.
 
-1. 끝 상태의 그런디 수를 0으로 놓아라.
-2. 후속 상태들의 그런디 수를 모아 빠진 가장 작은 음이 아닌 정수 mex를 구하라. {0,1,3}의 mex는 2다.
-3. 각 후속 상태의 값과 현재 값은 서로 다르다. mex보다 작은 모든 값은 후속 목록에 있다.
-4. 현재 값이 0이면 L, 0보다 크면 W다. 승리 수는 그런디 수가 0인 후속 상태에서 찾는다.
+1. Assign Grundy number 0 to a terminal state.
+2. Collect the successor Grundy numbers and find their mex, the smallest missing nonnegative integer. The mex of {0,1,3} is 2.
+3. Every successor value differs from the current value. Every nonnegative integer smaller than the mex occurs in the successor list.
+4. A current value of 0 is L and a positive value is W. A winning move leads to a successor with Grundy number 0.
 
-한 수에서 한 부분만 움직이고 각 부분의 합법수가 다른 부분과 무관하며 모든 부분이 막혀야 끝나면, 부분의 그런디 수를 XOR하라. 공용 쿠폰, 전체 횟수 제한, 두 판을 동시에 움직이는 수가 있으면 먼저 전체 상태로 풀어라.
+XOR the component Grundy numbers if each move affects one component, the legal moves of each component are independent of the others, and play ends when every component runs out of moves. Shared coupons, a global turn limit, or moves that affect two boards at once require first solving the joint state.
 
-**XOR로 수를 복원하라.** 전체 XOR를 X라 두어라. X≠0이면 X의 최고 비트가 켜진 부분 g를 찾아라. 목표 `g XOR X`는 g보다 작으므로 mex 정의상 그 값으로 가는 수가 있다. 이 수를 둔 뒤 전체 XOR는 0이다.
+**Recover a move from the XOR.** Let X be the total XOR. If X≠0, find a component whose Grundy number g has a 1 at the highest set bit of X. The target `g XOR X` is less than g, so by the definition of mex some move reaches that target. After the move, the total XOR is 0.
 
-**줄이 갈라질 때** 한 수마다 남은 두 줄의 값을 먼저 XOR하고, 그 결과들을 모아 mex를 구하라. 가능한 모든 갈라짐을 조사하라. 두 조각 중 더 큰 값만 쓰거나 양쪽 승패만 저장하면 합의 승패를 잃는다.
+**When a row splits,** first XOR the values of the two remaining rows for each move, then take the mex over those results. Examine every possible split. Keeping only the larger value or only the win/loss status of each piece loses information needed to compute the outcome of the sum.
 
-독립성의 가장 작은 반례는 돌 하나씩 있는 두 판이다. 한 판만 움직이면 1 XOR 1=0으로 선공 패배다. 양쪽 돌을 동시에 가져가는 수를 허용하면 선공이 즉시 이긴다.
+The smallest counterexample to independence has two boards with one stone each. If a move affects only one board, 1 XOR 1=0, so the first player loses. Allowing a move that takes both stones makes it an immediate win for the first player.
 
-**계산을 줄일 때** 가능한 후속 상태 수가 d면 mex는 d 이하임을 써라. 크기 d+1의 표시 배열로 충분하다. 여러 상태에서 표시 배열을 재사용하면 방문 번호를 사용하고 번호 범위를 점검하라. 큰 수열에서는 계산한 모든 값과 승리 수의 복원을 기준 풀이와 대조하라.
+**To reduce the work,** use the fact that mex is at most d when there are d possible successors. An array of d+1 markers is enough. If you reuse the array across states, use visit numbers and check their range. For large sequences, compare all computed values and the reconstructed winning moves with a reference solver.
 
-## 6. 주기·대칭·전략 훔치기를 증명하라
+## 6. Prove periodicity, symmetry, and strategy stealing
 
-**빼기 게임의 주기**를 찾았다면 무엇이 다음 값을 결정하는지 적어라. 뺄 양이 고정된 양의 정수 집합이고 최대가 k면, 길이가 충분한 구간에서는 직전 k개 값으로 다음 값이 결정된다.
+**If you find periodicity in a subtraction game,** state what determines the next value. When the amounts you can subtract form a fixed set of positive integers with maximum k, the preceding k values determine the next value once the sequence is long enough.
 
-1. 같은 k개 묶음이 p칸 간격으로 두 번 나오는지 확인하라. 처음과 두 번째 묶음 모두 같은 전이 규칙을 적용하는 구간이어야 한다.
-2. 다음 값이 같음을 점화식으로 보이고, 한 칸씩 이동해 계속 같음을 귀납하라.
-3. 길이의 홀짝이나 턴 수가 합법수에 영향을 주면 그것도 묶음에 포함하라. 승패 수열의 주기로 그런디 수열의 주기를 대신하지 마라.
+1. Check that the same block of k values occurs twice, p positions apart. The same transition rule must apply to both occurrences.
+2. Use the recurrence to show that the next value is equal in the two positions, then use induction as the blocks move one position at a time.
+3. If parity or turn count affects the legal moves, include it in the block. To prove periodicity of the Grundy sequence, check Grundy values themselves.
 
-**분할 게임의 주기**에는 멀리 떨어진 값도 사용될 수 있다. 유한 옥탈 규칙일 때는 [Guy–Smith 정리 2.4](https://library.slmath.org/books/Book70/files/1006.pdf#page=12)를 검토하라. 마지막 0이 아닌 규칙 자리 k, 시작 a>0, 주기 p>0에 대해 `a ≤ n < 2a+p+k`의 모든 n에서 `g(n)=g(n+p)`를 검사하면 충분하다. 규칙 자체가 이 정리의 형태인지 먼저 보여라.
+**Periodicity in splitting games** may depend on distant values. For finite octal rules, see [Theorem 2.4 of Guy and Smith](https://library.slmath.org/books/Book70/files/1006.pdf#page=12). With last nonzero rule position k, starting index a>0, and period p>0, it suffices to check `g(n)=g(n+p)` for every n such that `a ≤ n < 2a+p+k`. First show that the rules have the form required by the theorem.
 
-Kayles는 한 줄에서 핀 하나 또는 이웃한 두 핀을 제거한다. k=2, a=71, p=12일 때 71~155를 12칸 뒤와 비교하므로 167까지 계산하라. `verify_kayles()`로 재현하라. 앞부분이 길게 반복돼 보여도 해당 범위나 다른 귀납 근거가 없으면 관찰한 범위만 보고하라.
+In Kayles, a move removes one pin or two adjacent pins from a row. With k=2, a=71, and p=12, compare each value from 71 through 155 with the value 12 positions later, computing through 167. Reproduce this with `verify_kayles()`. Even if a long prefix looks periodic, report only the observed range until you have checked the required interval or supplied another induction argument.
 
-**대칭 축약**에서는 변환이 합법수, 전이, 차례, 목표, 관측과 보상을 보존하는지 확인하라. 회전한 판에 원래 방향에만 있는 출구가 있으면 같은 상태가 아니다. 대표 상태와 원래 상태 사이의 변환도 저장하고 추천 수를 역변환하라.
+**For symmetry reduction,** check that the transformation preserves legal moves, transitions, turns, goals, observations, and rewards. For example, an exit available only in the original orientation makes the rotated board a different state. Store the map between the representative and original states and use its inverse to recover the recommended move.
 
-**거울 전략**을 쓸 때는 상대의 수 뒤에 대응하는 합법수가 항상 남는지, 대응 후 대칭이 복원되는지, 두 수가 충돌하지 않는지 보여라. 가운데 한 칸이 남거나 한 수가 양쪽 영역을 건드리면 실패할 수 있다.
+**For a mirroring strategy,** show that after every opponent move a corresponding legal reply remains, that the reply restores symmetry, and that the moves do not interfere. The strategy can fail if a single center square remains or a move touches both regions.
 
-**전략 훔치기**는 선공이 질 수 없음을 보일 때 검토하라. 선공의 추가 돌이나 선택이 불리해지지 않는지, 가정한 후공 전략을 따라 두다가 이미 사용한 칸을 만났을 때 고칠 수 있는지 설명하라. 무승부가 가능하면 “질 수 없다”만으로 “이긴다”가 되지 않는다. 존재 증명이 실제 승리 수를 바로 계산해 주지는 않는다.
+**Consider strategy stealing** to show that the first player can avoid losing. Explain why the first player's extra piece or choice is harmless and how to adapt the assumed second-player strategy if it calls for a square the first player already used. When draws are possible, ruling out a loss still allows a draw. An existence proof leaves the actual winning move to be computed.
 
-## 7. 양쪽의 수가 다른 게임과 점수 게임
+## 7. Partizan games and scoring games
 
-사람마다 허용된 수가 다르면 차례를 상태에 넣고 각각의 합법수를 생성하라. 독립된 두 게임이 각각 후공 승리라는 정보만으로 합의 승패를 판단하지 마라.
+When legal moves differ by player, put the turn in the state and generate each player's own moves. To analyze a sum, use more than the information that the second player wins each component independently.
 
-Domineering에서 왼쪽 플레이어는 세로 도미노, 오른쪽은 가로 도미노를 놓는다고 하자. 1×2 판은 오른쪽이 누구 차례로 시작하든 이긴다. 2×1 판은 왼쪽이 이긴다. 이 두 판의 독립 합은 먼저 두는 사람이 진다. 이런 합을 체계적으로 다룰 때는 [CGSuite](https://github.com/aaron-siegel/cgsuite)의 비대칭 게임 대수와 순서 관계를 검토하라. 게임 값을 일반 실수로 비교하거나 님처럼 XOR하지 마라.
+In Domineering, suppose Left places vertical dominoes and Right places horizontal ones. Right wins a 1×2 board regardless of who moves first. Left wins a 2×1 board. In the independent sum of these two boards, the first player loses. For systematic treatment of these sums, see the partizan game algebra and ordering in [CGSuite](https://github.com/aaron-siegel/cgsuite). Compare the game values using that ordering. Ordinary real-number comparison and Nim XOR do not generally apply.
 
-점수 게임은 처음 정한 사람의 보상으로 끝까지 계산하라. 그 사람의 차례에는 후속 가치의 최댓값, 상대 차례에는 최솟값을 올려라. 매 수 점수가 발생하면 즉시 보상을 더하되 최종 점수와 중복 계산하지 마라.
+In scoring games, evaluate everything from the viewpoint of the player whose reward was chosen at the start. Maximize the value of successors on that player's turn and minimize it on the opponent's turn. If each move gives an immediate reward, add it once and check for overlap with the final score.
 
-추가 턴에서는 같은 최대화 플레이어가 계속 최대를 고른다. 현재 차례 기준의 값을 매번 음수로 바꾸는 negamax는 차례가 실제로 바뀌고 제로섬일 때만 그대로 사용하라.
+On an extra turn, the same maximizing player keeps choosing the maximum. The usual negamax sign flip at each move assumes that the turn changes and the game is zero-sum.
 
-세 명 이상의 일반합 완전정보 유한 트리는 각 끝의 보상 벡터를 올리고, 각 노드에서 현재 사람의 성분을 최대로 만드는 자식을 고른다. 동점에서 후속 선택이 다른 사람의 앞선 판단을 바꿀 수 있다. 필요한 동점 규칙을 고정하거나 가능한 결과를 모두 유지하라. 나머지 모두가 나를 공격하는 연합이라는 가정은 원문에 근거가 있을 때 사용하라.
+In a finite perfect-information general-sum tree with three or more players, propagate the payoff vector of each leaf and choose the child maximizing the current player's component at each node. Tied options can affect choices earlier in the tree by giving other players different payoffs. Fix the required tie-breaking rule or retain all possible outcomes. Model the other players as an alliance against you only when the rules support that assumption.
 
-## 8. 정확성을 유지하며 탐색을 줄여라
+## 8. Reduce search while preserving correctness
 
-### 알파베타와 탐색 순서
+### Alpha-beta and move ordering
 
-1. 최대화 쪽의 현재 하한 α와 최소화 쪽의 현재 상한 β를 전달하라.
-2. 최대 노드는 얻은 값으로 α를 올리고, 최소 노드는 β를 내려라. α ≥ β이면 남은 수를 조사해도 상위의 선택을 개선할 수 없다.
-3. 좋은 수를 먼저 찾도록 정렬하라. 수의 순서만 바꾸면 완전히 끝난 미니맥스 값은 같다. 중간에 버린 수가 최적 수와 동점일 수 있으니 모든 최적 수가 필요하면 루트에서 각 수를 다시 충분히 검사하라.
-4. 깊이 1부터 늘리고 이전 깊이의 좋은 수를 먼저 시도하라. 시간 만료 때는 마지막으로 완전히 끝낸 깊이의 결과를 내라. 최소 한 개의 합법수는 먼저 확보하라.
+1. Pass along the current lower bound α for the maximizing player and the current upper bound β for the minimizing player.
+2. At a max node, raise α with the value found. At a min node, lower β. When α ≥ β, searching the remaining moves cannot improve the choice at an ancestor.
+3. Order moves so promising ones come first. Changing the order alone preserves the result of a complete minimax search. A pruned move can still tie the best move. If you need every optimal move, check each root move again with a sufficiently thorough search.
+4. Start at depth 1 and increase the limit, trying good moves from the previous depth first. If time expires, return the result of the last completed depth. Secure at least one legal move before searching.
 
-[Knuth–Moore의 원논문](https://webdocs.cs.ualberta.ca/~mmueller/courses/657-Fall2025/readings/1975-AIJ-Knuth-Moore-alphabeta.pdf)의 정확한 미니맥스 가지치기와 평가함수 기반의 수 선택을 구별하라.
+Distinguish exact minimax pruning in [Knuth and Moore's original paper](https://webdocs.cs.ualberta.ca/~mmueller/courses/657-Fall2025/readings/1975-AIJ-Knuth-Moore-alphabeta.pdf) from move selection based on an evaluation function.
 
-### 전이표에 정확값과 한계를 구별해 저장하라
+### Store exact values and bounds separately in the transposition table
 
-- 키에 규칙과 관련된 전체 상태, 차례, 반복 이력, 남은 턴을 넣어라. 값과 함께 탐색 깊이, 평가 기준, 정확값·하한·상한 구분, 좋은 수를 저장하라.
-- 정확한 깊이 제한 문제를 풀 때는 같은 남은 깊이와 평가 조건에서만 그대로 재사용하라. 더 깊이 본 값이 얕은 평가값의 상한이나 하한이 된다는 보장은 없다. 끝까지 푼 진짜 게임 가치는 별도로 표시하라.
-- 이번 탐색에 실제로 사용한 시작 창을 α₀, β₀로 기록하라. 반환값 v≤α₀이면 상한, v≥β₀이면 하한, 그 사이에서 완결됐으면 정확값으로 저장하는 보수적 규칙을 써라. 이미 있던 한계와 합칠 때 모순이 없는지 확인하라.
-- 저장된 하한 L이 β 이상이거나 상한 U가 α 이하이면 해당 방향으로 잘라도 된다. 그렇지 않으면 창을 좁혀 탐색하라. L=U이면 그 값이 확정된다.
-- 증명용에서는 해시가 같을 때 실제 상태도 비교하라. 승리까지의 거리 점수를 쓰면 루트 깊이에 따른 보정을 일관되게 하라. 중도 취소한 계산을 정확값으로 캐시하지 마라.
+- Include the full rule-relevant state, turn, repetition history, and remaining turns in the key. Store the search depth, evaluation criteria, entry type (exact value, lower bound, or upper bound), and a good move along with the value.
+- When solving an exact depth-limited problem, reuse entries directly only at the same remaining depth and under the same evaluation conditions. A deeper result is not necessarily an upper or lower bound on a shallower evaluation. Mark the value of a game solved through the end separately.
+- Record the actual starting window used for this search as α₀, β₀. A conservative rule is to store a return value v≤α₀ as an upper bound, v≥β₀ as a lower bound, and a completed value inside the window as exact. Check for consistency when combining the result with existing bounds.
+- A stored lower bound L≥β or upper bound U≤α permits a cutoff in that direction. Otherwise, tighten the search window and continue. If L=U, the value is exact.
+- For proofs, compare the actual states when hashes match. If scores depend on distance to a win, adjust consistently for the depth from the root. Cache canceled searches only with a value type they justify.
 
-### 위협 탐색과 가지치기
+### Threat search and pruning
 
-즉시 승리 수, 상대의 즉시 승리를 막는 수를 먼저 조사하라. 다른 수를 전부 지울 때는 제외된 모든 수가 정말 지거나 현재 상한을 넘지 못함을 보여라. “공격처럼 보이지 않는다”는 이유만으로 지우지 마라.
+Check immediate wins and moves that block the opponent's immediate win first. Before removing every other move, show that each excluded move really loses or cannot exceed the current upper bound. A move's appearance alone is insufficient justification for pruning it.
 
-필승 여부만 묻는 유한 트리에서는 내 선택을 OR, 상대 선택을 AND로 본다. 내 차례에는 승리 자식 하나, 상대 차례에는 모든 자식의 승리가 증명되면 된다. [Proof-number search](https://research.tilburguniversity.edu/en/publications/proof-number-search-2/)를 검토할 수 있으나 증명 수는 탐색 순서의 기준이다. DAG의 같은 자식을 여러 번 세거나 반복 상태를 끝으로 오해하지 마라.
+When a finite tree only asks whether you can force a win, treat your choices as OR nodes and the opponent's choices as AND nodes. On your turn, proving a single winning child suffices. On the opponent's turn, prove all children winning. Consider [proof-number search](https://research.tilburguniversity.edu/en/publications/proof-number-search-2/) for choosing the search order. Count shared children in a DAG appropriately and handle repeated positions under the game's termination rules.
 
-null move, 늦은 수 감축, futility, 빔 폭 제한은 별도 증명이 없으면 휴리스틱이다. 패스가 불법이거나 수를 둬야 불리해지는 zugzwang에서 null move 가정이 깨진다. 조용한 국면까지 늘리는 quiescence도 종료 규칙과 평가 기준을 적고, 완전한 게임 증명 여부를 구분하라.
+Null-move pruning, late-move reductions, futility pruning, and beam-width limits are heuristics unless justified by a separate proof. The null-move assumption fails when passing is illegal or a required move makes the position worse, as in zugzwang. For quiescence search that continues to a quiet position, state the stopping rule and evaluation criteria and identify whether the result establishes a full proof.
 
-## 9. 결과를 받아들이기 전
+## 9. Checks before accepting the result
 
-- 작은 상태에서는 전이표·대칭·가지치기를 모두 끈 풀이와 비교하라. 수의 순서를 바꿔도 정확값이 같은지 확인하라.
-- 비종료 W 상태의 추천 수가 합법이고 L로 가는지, D의 추천 수가 D로 가는지 검사하라. 종료 성격이 다른 상태를 억지로 하나로 묶지 마라.
-- 수를 둔 뒤 되돌렸을 때 판, 차례, 해시, 점수, 반복 기록이 원래와 같은지 확인하라.
-- 작은 게임의 W/L 증명에서 ∃인 내 선택과 ∀인 상대 대응을 구별하라. 기계 검증은 [형식 증명](proof.md)의 점화식 및 종료 조건을 사용하라.
+- On small states, compare against a solver with transposition tables, symmetry reductions, and pruning turned off. Verify that reordering moves preserves the exact value.
+- For a nonterminal W state, verify that the recommended move is legal and leads to L. For D, check that it leads to D. Keep states with different terminal conditions distinct.
+- After making and undoing a move, verify that the board, turn, hash, score, and repetition history return to their original values.
+- In a small-game W/L proof, distinguish your existential choice (∃) from all opponent responses (∀). For machine verification, use the recurrence and termination conditions in [Formal proofs](proof.md).
