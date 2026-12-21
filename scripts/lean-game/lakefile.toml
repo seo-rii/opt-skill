@@ -1,0 +1,13 @@
+name = "opt_nash"
+defaultTargets = ["CheckNash", "NashCertificate"]
+
+[[require]]
+name = "Gametheory"
+git = "https://github.com/math-xmum/Brouwer.git"
+rev = "0733484a2d5abc562d22dadd403e8a9006730448"
+
+[[lean_lib]]
+name = "CheckNash"
+
+[[lean_lib]]
+name = "NashCertificate"

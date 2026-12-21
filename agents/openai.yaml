@@ -1,0 +1,13 @@
+interface:
+  display_name: opt-skill
+  short_description: 게임·큰 최적화 문제의 모델링, 알고리즘 선택, 최적성 증명과 실험 검증
+  default_prompt: $opt-skill로 이 문제의 모델과 알고리즘을 비교하고, 실행 가능한 해와 최적성 증거 또는 검증한 성능을 제시해
+    줘.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - atlas
+  allow_implicit_invocation: true
