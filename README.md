@@ -21,6 +21,7 @@ For other agents, put the entire repository somewhere the agent can read it and 
 - [Modeling large problems](references/large-problems.md) and [seven worked examples](references/modeling-recipes.md)
 - [Game search](references/games.md), [equilibria](references/equilibria.md), and [stochastic games](references/stochastic-games.md)
 - [Algorithms](references/algorithms.md), [score improvement](references/search.md), and [experimental design](references/experiments.md)
+- [Exact answers and optimality claims](references/exact-solutions.md) with the full procedure for comparing models and proving a result
 - [Optimality proofs](references/proof.md), [Lean](references/lean.md), and [verification tools](references/tools.md)
 - [Game theory in Lean](references/lean-games.md) and the [Nash equilibrium verification example](scripts/lean-game/NashCertificate.lean)
 
