@@ -24,7 +24,7 @@ Write down the following. Ask only when an open interpretation would change the 
 2. **Limits.** Input sizes, legal choices, ties, numeric tolerance, time and memory.
 3. **Information.** Who knows what and when, and which events are random.
 4. **Objective.** The exact scoring formula and what you are compared against.
-5. **Decisions.** Every choice the program makes: when it is made, what it costs, what it is allowed to see. Section 3 tests each of these rows.
+5. **Decisions.** List each choice, its timing, cost and available observations. For average scores, test these in section 3.
 
 ## 2. Open the matching reference
 
@@ -50,17 +50,12 @@ List a reference's headings with `grep -n '^## ' FILE`, then read only the secti
 
 ## 3. Improve an average score
 
-1. **Submit a legal baseline first.** Count invalid output and timeouts at their official score.
-2. **Make evaluation cheap.** Run the policy in-process on thousands of inputs per minute, with random events drawn independently of the policy's choices. Check the simulator's mean against the official judge.
-3. **Size the experiment before running it.** Pair candidates on the same inputs. With `sd` the standard deviation of the per-input difference and `d` the smallest gain worth having, run `n = 7.85 * (sd/d)^2` inputs (80% power, two-sided 5%). For sd 90 and d 20, n is 159.
-4. **Value every decision from section 1.** Fill in one ledger row per decision:
-
-   | Decision | Off | Simple threshold | Always | Ceiling: free and perfect | n | Verdict |
-   |---|---|---|---|---|---|---|
-
-   Reject a decision when its ceiling is below `d`. A difference within noise is `undecided`, so add inputs or keep the row open.
-5. **Tune the surviving decisions together.** After a change in how much the policy spends or commits, rerun the rejected rows once with the new settings.
-6. **Confirm one winner on fresh seeds.** The best of many candidates looks better than it is. Then run it through the official judge.
+1. **Keep a legal baseline.** Reserve time for confirmation. Check the in-process simulator against the official judge, including penalties for failures.
+2. **Pair on shared inputs.** Fix the smallest worthwhile gain `d`. Estimate the standard deviation `sd` of paired differences in a pilot. For one fresh comparison, plan about `ceil(7.85 * (sd/d)^2)` independent pairs (80% power, two-sided 5%, normal approximation).
+3. **Test each decision.** Record rule, gain ± standard error, sample size and verdict. Start with simple controls. Where history predicts outcomes, challenge static thresholds with a policy that estimates hidden state and ranks actions by expected score after costs and resource use.
+4. **Trace paid information.** Compare off, free and paid. Vary the revealed value while holding price and prior state fixed. Verify that it can change a later action. A free heuristic gives a diagnostic. Only a justified upper bound can rule out the whole decision. See [observation checks](references/experiments.md#test-the-value-of-an-observation).
+5. **Tune jointly.** Revisit rejected choices after changing scale or strategy. Keep noisy results `undecided`. While budget allows, test a different mechanism for the largest remaining losses before fine-tuning constants.
+6. **Confirm one frozen winner** against the baseline on fresh seeds, then verify with the official judge. State which alternatives remain untested.
 
 ## 4. Decide whether a proof is needed
 

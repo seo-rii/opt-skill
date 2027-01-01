@@ -11,7 +11,7 @@
 7. Interpret uncertainty and confidence intervals.
 8. Handle multiple candidates and interim checks.
 9. Account for large losses, failures, and run time.
-10. Isolate the causes of improvements and check for information leakage.
+10. Isolate the causes of improvements, check for leakage and [test the value of an observation](#test-the-value-of-an-observation).
 11. Evaluate self-play and best responses.
 12. Report the results.
 
@@ -142,6 +142,16 @@ Use an **ablation** to remove the evaluation function, neighborhood, cache, sear
 - Check each player's actual observations. Fix a player's own action and observation history and vary only compatible private opponent cards. Check whether this changes the player's action distribution, and trace any path that passes the referee's full state to the policy.
 - Check whether the candidate can read private seeds, future events, test answers, or internal values from the opponent's code. It may use information legitimately inferred from its actions and the public history.
 - Independently verify the scoring code used by a generative model and the official judge. A high number in a score file written directly by the candidate leaves the quality of its solution unverified.
+
+### Test the value of an observation
+
+Hold the public history and random events fixed. Compare skipping the observation, using it for free in the simulator, and buying it under the real rules. Keep the free variant out of the submission. Apply the actual fee, timing and resource constraints in the paid variant.
+
+1. Trace one purchase through the observation, updated estimate, action and score. Count purchases and changed actions separately. With the same fee and policy randomness, try two possible observations near a decision boundary. If only the remaining budget changes, the experiment has measured the fee alone.
+2. Compare a simple rule with one that uses the signal's reliability and prior history. Make the purchase decision using only information available before paying. Recheck it when the policy, stakes or resource constraints change.
+3. A weak policy can ignore even perfect information. To claim an upper bound for maximization, show that the relaxation admits every original strategy and bound its optimum from above. A single simulated policy only demonstrates its own performance.
+
+For example, a hidden target is equally likely to be left or right. A correct guess earns 10 and a miss earns 0. Guessing left always earns 5 in expectation. Following an 80% accurate hint earns 8 for free and 6 after a fee of 2. Buying the hint but always guessing left earns 3. That loss says nothing about a policy that uses the hint.
 
 ## 11. Distinguish self-play win rate from best-response performance
 
